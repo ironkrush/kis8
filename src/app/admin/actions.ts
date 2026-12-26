@@ -229,7 +229,6 @@ export async function deleteTest(testId: string): Promise<Reply> {
 
 const accessSchema = z.object({
   is_open: z.boolean(),
-  answers_released: z.boolean(),
   attempts_allowed: z.number().int().min(1).max(20),
 });
 
@@ -240,20 +239,7 @@ export async function saveAccess(
 ): Promise<Reply> {
   await requireAdmin();
   const row = { test_id: id.parse(testId), section: section.parse(sectionName), ...accessSchema.parse(values) };
-  const db = serviceClient();
-  if (row.answers_released) {
-    await rpc("finalise_expired");
-    const { count, error } = await db
-      .from("attempts")
-      .select("id, students!inner(section)", { count: "exact", head: true })
-      .eq("test_id", row.test_id)
-      .eq("status", "in_progress")
-      .eq("students.section", row.section);
-    if (error) return { error: FAILED };
-    if (count)
-      return { error: `${count} in 8-${row.section} still taking this test. Release answers after they finish.` };
-  }
-  must(await db.from("test_access").upsert(row).select("section"));
+  must(await serviceClient().from("test_access").upsert(row).select("section"));
   return done(`8-${row.section} saved.`);
 }
 

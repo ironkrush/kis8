@@ -7,7 +7,7 @@ import "./globals.css";
 const nunito = Nunito({ subsets: ["latin"], variable: "--font-nunito" });
 
 export const metadata: Metadata = {
-  title: { default: "KIS8", template: "%s | KIS8" },
+  title: { default: "Kizbo", template: "%s | Kizbo" },
   description: "Class 8 Computer & AI chapter tests",
   robots: { index: false, follow: false },
 };

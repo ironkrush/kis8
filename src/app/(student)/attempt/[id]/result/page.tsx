@@ -1,4 +1,4 @@
-import { ArrowLeft, CircleCheckBig, Lock } from "lucide-react";
+import { ArrowLeft, CircleCheckBig } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -68,17 +68,8 @@ export default async function ResultPage({ params }: PageProps<"/attempt/[id]/re
         <Link href="/home" className="btn">
           <ArrowLeft aria-hidden className="size-4" /> Back to chapters
         </Link>
-        {r.questions ? (
-          <>
-            <h2 className="mt-8 text-2xl font-extrabold">Answers</h2>
-            <AnswerReview questions={r.questions} />
-          </>
-        ) : (
-          <p className="card mt-5 flex items-center gap-3 p-5 text-soft">
-            <Lock aria-hidden className="size-5 shrink-0" />
-            You can see the correct answers here after your teacher releases them.
-          </p>
-        )}
+        <h2 className="mt-8 text-2xl font-extrabold">Answers</h2>
+        <AnswerReview questions={r.questions ?? []} />
       </div>
     </>
   );

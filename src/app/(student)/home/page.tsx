@@ -34,7 +34,7 @@ const LOOKS: Record<number, [LucideIcon, string]> = {
 
 const finished = (t: HomeTest) => t.attempts.filter((a) => a.status !== "in_progress");
 const running = (t: HomeTest) => t.attempts.find((a) => a.status === "in_progress");
-const ready = (t: HomeTest) => !running(t) && t.is_open && !t.answers_released && t.attempts_left > 0;
+const ready = (t: HomeTest) => !running(t) && t.is_open && t.attempts_left > 0;
 const bestPct = (t: HomeTest) => {
   const all = finished(t).flatMap((a) => (a.score !== null && a.total ? [(100 * a.score) / a.total] : []));
   return all.length ? Math.max(...all) : null;

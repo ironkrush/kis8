@@ -1,4 +1,4 @@
-# KIS8
+# Kizbo
 
 Chapter tests for Class 8 Computer & AI at Kameshwar International School, Gandhinagar.
 
@@ -27,7 +27,9 @@ A login that is not in the `admins` table has no access to anything. To change y
 1. **Students > Import a class list.** Use a CSV with the columns `section,roll_no,name`. The PINs then show next to each name, and **Print PIN slips** makes slips to hand out.
 2. **Tests > Import questions.** Choose a chapter file. Tests arrive as drafts.
 3. Open the test, check the questions, choose **Publish**, then open it for a section.
-4. When everyone in the section has finished, choose **Release answers**. After that, nobody in that section can start the test again.
+4. Each student sees the correct answers right after submitting. When everyone has finished, close the test for that section.
+
+The order of the questions depends on the roll number. In a test of 15 questions, two students of the same section have the same question under the same number only if their rolls are 15, 30, ... apart. So seat students in roll number order, and keep rolls 1 and 16 away from each other.
 
 ### PINs
 

@@ -6,7 +6,7 @@ export function Logo({ light = false }: { light?: boolean }) {
       <span aria-hidden className="flex size-9 items-center justify-center rounded-xl bg-linear-to-br from-[#ff8e32] to-[#ff5263] text-white">
         <Bot className="size-5" />
       </span>
-      KIS8
+      Kizbo
     </span>
   );
 }

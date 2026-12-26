@@ -50,7 +50,6 @@ export type HomeTest = {
   duration_minutes: number;
   question_count: number;
   is_open: boolean;
-  answers_released: boolean;
   attempts_left: number;
   attempts: { id: string; status: AttemptView["status"]; score: number | null; total: number | null }[];
 };

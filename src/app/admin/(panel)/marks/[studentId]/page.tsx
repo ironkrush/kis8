@@ -51,9 +51,7 @@ export default async function StudentMarksPage({ params, searchParams }: PagePro
                     </Link>
                   ))}
                 </div>
-                {t.answers_released ? (
-                  <span className="text-sm text-soft">Answers released, no new attempts</span>
-                ) : t.attempts_left > 0 ? (
+                {t.attempts_left > 0 ? (
                   <span className="text-sm text-soft">
                     {t.attempts_left} {t.attempts_left === 1 ? "attempt" : "attempts"} left
                   </span>

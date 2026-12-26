@@ -7,9 +7,9 @@ import { must, serviceClient } from "@/lib/supabase/service";
 export default async function TestsPage() {
   await requireAdmin();
   const chapters = await listChapters();
-  const access = must(await serviceClient().from("test_access").select("test_id, section, is_open, answers_released"));
-  const list = (id: string, key: "is_open" | "answers_released") =>
-    access.filter((a) => a.test_id === id && a[key]).map((a) => `8-${a.section}`).sort().join(", ");
+  const access = must(await serviceClient().from("test_access").select("test_id, section, is_open"));
+  const list = (id: string) =>
+    access.filter((a) => a.test_id === id && a.is_open).map((a) => `8-${a.section}`).sort().join(", ");
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -38,8 +38,7 @@ export default async function TestsPage() {
                     <Status status={t.status} /> <Level level={t.level} />
                   </span>
                   <span className="mt-3 text-sm text-soft">
-                    {t.status === "published" ? `Open for: ${list(t.id, "is_open") || "nobody"}` : "Hidden from students"}
-                    {list(t.id, "answers_released") && `. Answers released: ${list(t.id, "answers_released")}`}
+                    {t.status === "published" ? `Open for: ${list(t.id) || "nobody"}` : "Hidden from students"}
                   </span>
                 </Link>
               </li>

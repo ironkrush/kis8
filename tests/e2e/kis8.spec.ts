@@ -224,13 +224,13 @@ test("another student cannot open, save or submit that attempt", async ({ browse
   await bhavin.context().close();
 });
 
-test("submitting asks first, gives one result, and hides answers until release", async () => {
+test("submitting asks first, gives one result, and then shows the answers", async () => {
   await asha.getByRole("button", { name: "Submit test" }).click();
   await expect(asha.getByText("You have answered every question.")).toBeVisible();
   await asha.getByRole("button", { name: "Yes, submit" }).dblclick();
   await expect(asha.getByTestId("score")).toHaveText("3 / 4");
-  await expect(asha.getByText("after your teacher releases them")).toBeVisible();
-  expect(await asha.content()).not.toContain("ZZSECRET");
+  await expect(asha.getByText("ZZSECRET").first()).toBeVisible();
+  await expect(asha.getByText("(correct answer)")).toHaveCount(4);
   await expect(admin.getByRole("link", { name: /Asha Test/ })).toBeVisible(); // live again
   await shot(admin, "dashboard");
   await asha.goBack().catch(() => {});
@@ -292,7 +292,7 @@ test("five wrong PINs lock the login, also in parallel, and the teacher can unlo
   await again.context().close();
 });
 
-test("marks, analysis, re-marking, release, exports and backup", async () => {
+test("marks, analysis, re-marking, exports and backup", async () => {
   const { data: chapter } = await db.from("chapters").select("id").eq("number", CHAPTER).single();
   await admin.goto(`/admin/marks?section=B&chapter=${chapter!.id}`);
   const row = admin.getByRole("row").filter({ hasText: "Asha Test" });
@@ -318,13 +318,9 @@ test("marks, analysis, re-marking, release, exports and backup", async () => {
     .poll(async () => (await db.from("attempts").select("score").eq("id", attemptUrl.split("/").pop()).single()).data?.score)
     .toBe(4);
 
-  await admin.locator("li").filter({ hasText: "8-B" }).getByRole("button", { name: "Release answers" }).click();
-  await confirm(admin);
-  await expect(admin.getByRole("button", { name: /^Answers released/ })).toBeVisible();
   await asha.reload();
   await expect(asha.getByTestId("score")).toHaveText("4 / 4");
-  await expect(asha.getByText("ZZSECRET").first()).toBeVisible();
-  await shot(asha, "result-released");
+  await shot(asha, "result");
 
   await admin.goto(admin.url());
   const backup = (await (await admin.request.get("/api/admin/backup")).json()) as Record<string, object[]>;

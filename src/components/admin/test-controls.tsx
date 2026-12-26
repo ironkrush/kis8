@@ -1,12 +1,11 @@
 "use client";
-import { DoorClosed, DoorOpen, Eye, EyeOff, Lightbulb, Rocket, Trash2, Undo2 } from "lucide-react";
+import { DoorClosed, DoorOpen, Eye, EyeOff, Rocket, Trash2, Undo2 } from "lucide-react";
 import { useState, useTransition } from "react";
 import { changeAnswer, deleteTest, type Reply, saveAccess, setStatus } from "@/app/admin/actions";
 import { ActionButton, ReplyNote } from "@/components/admin/action-button";
-import { Confirm } from "@/components/admin/confirm";
 import type { Option } from "@/lib/types";
 
-export type Access = { section: string; is_open: boolean; answers_released: boolean; attempts_allowed: number };
+export type Access = { section: string; is_open: boolean; attempts_allowed: number };
 
 export function StatusControls({ testId, status, attempts }: { testId: string; status: string; attempts: number }) {
   return (
@@ -31,11 +30,10 @@ export function StatusControls({ testId, status, attempts }: { testId: string; s
 
 export function AccessRow({ testId, access }: { testId: string; access: Access }) {
   const [reply, setReply] = useState<Reply>({});
-  const [asking, setAsking] = useState(false);
   const [pending, start] = useTransition();
   const save = (change: Partial<Access>) => {
-    const { is_open, answers_released, attempts_allowed } = { ...access, ...change };
-    start(async () => setReply(await saveAccess(testId, access.section, { is_open, answers_released, attempts_allowed })));
+    const { is_open, attempts_allowed } = { ...access, ...change };
+    start(async () => setReply(await saveAccess(testId, access.section, { is_open, attempts_allowed })));
   };
   return (
     <li className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line px-5 py-3">
@@ -60,23 +58,6 @@ export function AccessRow({ testId, access }: { testId: string; access: Access }
           }}
         />
       </label>
-      <button
-        type="button"
-        className={`btn ${access.answers_released ? "btn-main" : ""}`}
-        aria-pressed={access.answers_released}
-        disabled={pending}
-        onClick={() => (access.answers_released ? save({ answers_released: false }) : setAsking(true))}
-      >
-        <Lightbulb aria-hidden className="size-4" />
-        {access.answers_released ? "Answers released (choose to hide)" : "Release answers"}
-      </button>
-      {asking && (
-        <Confirm
-          question={`Release answers to 8-${access.section}? They will see correct answers, and nobody in this section can start this test again.`}
-          onYes={() => save({ answers_released: true })}
-          onClose={() => setAsking(false)}
-        />
-      )}
       <ReplyNote reply={reply} />
     </li>
   );
@@ -130,7 +111,7 @@ export function QuestionPreview({ questions }: { questions: Question[] }) {
           {reveal ? "Hide answers" : "Show answers"}
         </button>
       </div>
-      <p className="text-soft">In a real test, the order is mixed for each student.</p>
+      <p className="text-soft">In a real test, the order depends on the roll number, so students sitting near each other never have the same question under the same number. The options are mixed too.</p>
       <ol className="mt-3 space-y-5">
         {questions.map((q) => (
           <li key={q.id} className="card p-5">

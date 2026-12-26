@@ -97,15 +97,35 @@ describe("starting", () => {
     expect(b.attempt_id).toBe(a.attempt_id);
     expect(await val("select count(*)::int from attempts")).toBe(1);
   });
-  it("refuses a draft, a closed test, another section, and released answers", async () => {
+  it("refuses a draft, a closed test and another section", async () => {
     await db.exec("update tests set status = 'draft'");
     expect((await start()).error).toBe("not_open");
     await db.exec("update tests set status = 'published'; update test_access set is_open = false");
     expect((await start()).error).toBe("not_open");
     await db.exec("update test_access set is_open = (section = 'B')");
     expect((await start()).error).toBe("not_open");
-    await db.exec("update test_access set is_open = true, answers_released = true");
-    expect((await start()).error).toBe("answers_released");
+  });
+  it.each([15, 10, 7, 4, 2, 1])("gives nearby rolls a different question under every number (%i questions)", async (n) => {
+    await db.query("select import_tests($1)", [JSON.stringify(file(9, n))]);
+    const t = await val<string>("select id from tests where number = 9");
+    const papers: string[][] = [];
+    for (let roll = 1; roll <= 45; roll++) papers.push(await val<string[]>("select question_order($1, 'A', $2)", [t, roll]));
+    for (const p of papers) expect(new Set(p).size).toBe(n); // every question once
+    for (let a = 0; a < 45; a++)
+      for (let b = a + 1; b < Math.min(45, a + n); b++) expect(papers[a].filter((q, i) => q === papers[b][i])).toEqual([]);
+    // The next three rolls see the same question at least 3 numbers earlier or later.
+    if (n === 15)
+      for (let a = 0; a < 42; a++)
+        for (const b of [a + 1, a + 2, a + 3])
+          papers[a].forEach((q, i) => expect(Math.abs(papers[b].indexOf(q) - i)).toBeGreaterThanOrEqual(3));
+  });
+  it("uses that order in the test itself, and mixes another section differently", async () => {
+    const a = (await start()).attempt_id!, b = (await start(s2)).attempt_id!;
+    const ids = async (s: string, x: string) => (await view(s, x))!.questions.map((q) => q.id);
+    const one = await ids(s1, a), two = await ids(s2, b);
+    expect(one).toEqual(await val("select question_order($1, 'A', 1)", [testId]));
+    expect([...one].sort()).toEqual([...two].sort());
+    expect(one.some((q, i) => q === two[i])).toBe(false);
   });
   it("respects attempts allowed and an extra attempt for one student", async () => {
     for (const s of [s1, s2]) await submit(s, (await start(s)).attempt_id!);
@@ -196,19 +216,19 @@ describe("finishing", () => {
     expect(marks.students[0].scores[testId].best).toBe(1);
     expect(marks.students[1].scores).toEqual({}); // not attempted is not 0
   });
-  it("shows correct answers only after release", async () => {
+  it("shows correct answers as soon as the attempt is finished, and not before", async () => {
     const a = (await start()).attempt_id!;
+    const result = () => val<{ released: boolean; questions: unknown } | null>("select attempt_result($1, $2)", [a, s1]);
+    expect(await result()).toMatchObject({ released: false, questions: null });
     await submit(s1, a);
-    const result = () => val<{ score: number; released: boolean; questions: unknown }>("select attempt_result($1, $2)", [a, s1]);
-    expect(await result()).toMatchObject({ score: 0, released: false, questions: null });
-    await db.exec("update test_access set answers_released = true where section = 'A'");
-    expect((await result()).released).toBe(true);
+    expect(await result()).toMatchObject({ released: true, score: 0 });
     expect(JSON.stringify(await result())).toContain("SECRET");
   });
-  it("does not reveal answers of an unfinished attempt after release", async () => {
+  it("does not show a finished attempt to a classmate who is still working", async () => {
     const a = (await start()).attempt_id!;
-    await db.exec("update test_access set answers_released = true");
-    expect(JSON.stringify(await val("select attempt_result($1, $2)", [a, s1]))).not.toContain("SECRET");
+    await start(s2);
+    await submit(s1, a);
+    expect(await val("select attempt_result($1, $2)", [a, s2])).toBeNull();
   });
   it("recalculates every mark when the correct answer changes", async () => {
     const a = (await start()).attempt_id!, b = (await start(s2)).attempt_id!;

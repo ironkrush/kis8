@@ -48,7 +48,6 @@ export async function logout() {
 
 const START_ERRORS: Record<string, string> = {
   not_open: "This test is not open for your section now. Ask your teacher.",
-  answers_released: "Answers for this test are already out, so it cannot be started.",
   no_attempts_left: "You have used all your attempts for this test.",
 };
 
