@@ -1,11 +1,11 @@
 "use client";
-import { DoorClosed, DoorOpen, Eye, EyeOff, Rocket, Trash2, Undo2 } from "lucide-react";
+import { DoorClosed, DoorOpen, Eye, EyeOff, Lightbulb, LightbulbOff, Rocket, Trash2, Undo2 } from "lucide-react";
 import { useState, useTransition } from "react";
-import { changeAnswer, deleteTest, type Reply, saveAccess, setStatus } from "@/app/admin/actions";
+import { changeAnswer, deleteTest, type Reply, saveAccess, setStatus, showAnswers } from "@/app/admin/actions";
 import { ActionButton, ReplyNote } from "@/components/admin/action-button";
 import type { Option } from "@/lib/types";
 
-export type Access = { section: string; is_open: boolean; attempts_allowed: number };
+export type Access = { section: string; is_open: boolean; attempts_allowed: number; answers_released: boolean };
 
 export function StatusControls({ testId, status, attempts }: { testId: string; status: string; attempts: number }) {
   return (
@@ -59,6 +59,21 @@ export function AccessRow({ testId, access }: { testId: string; access: Access }
         />
       </label>
       <ReplyNote reply={reply} />
+      <span className="sm:ml-auto">
+        {access.answers_released ? (
+          <ActionButton key="hide" action={showAnswers.bind(null, testId, access.section, false)}>
+            <LightbulbOff aria-hidden className="size-4" /> Hide answers from 8-{access.section}
+          </ActionButton>
+        ) : (
+          <ActionButton
+            key="show"
+            action={showAnswers.bind(null, testId, access.section, true)}
+            confirm={`Let 8-${access.section} see the correct answers? This also closes the test for them. If another section still has to take this test, wait until they have finished too.`}
+          >
+            <Lightbulb aria-hidden className="size-4" /> Let 8-{access.section} see the answers
+          </ActionButton>
+        )}
+      </span>
     </li>
   );
 }

@@ -28,6 +28,7 @@ export type AttemptResult = {
   title: string;
   chapter_number: number;
   chapter_title: string;
+  end_reason: "left_test" | null;
   released: boolean;
   questions:
     | {

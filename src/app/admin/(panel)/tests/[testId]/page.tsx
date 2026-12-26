@@ -15,7 +15,7 @@ export default async function TestPage({ params }: PageProps<"/admin/tests/[test
   const [test, questions, access, attempts] = await Promise.all([
     db.from("tests").select("id, title, level, duration_minutes, status, chapters (number, title)").eq("id", testId).maybeSingle(),
     db.from("questions").select("id, position, prompt, code, options, correct_option_id, explanation").eq("test_id", testId).order("position"),
-    db.from("test_access").select("section, is_open, attempts_allowed").eq("test_id", testId).order("section"),
+    db.from("test_access").select("section, is_open, attempts_allowed, answers_released").eq("test_id", testId).order("section"),
     db.from("attempts").select("id", { count: "exact", head: true }).eq("test_id", testId),
   ]);
   const t = must(test);
@@ -42,7 +42,7 @@ export default async function TestPage({ params }: PageProps<"/admin/tests/[test
           <p className="text-soft">
             {t.status === "draft"
               ? "Students see nothing until the test is published."
-              : "Open the test for a section when you want them to take it. Each student sees the answers after submitting, so close it when everyone has finished."}
+              : "Open the test for a section when you want them to take it. Students see only their score at first. When everyone has finished, let the section see the answers."}
           </p>
         </div>
         <ul>

@@ -9,14 +9,24 @@ const hash = "$2b$10$notarealhashjustfortests";
 async function val<T>(sql: string, params: unknown[] = []): Promise<T> {
   return Object.values((await db.query<Record<string, T>>(sql, params)).rows[0] ?? {})[0] as T;
 }
+type Watch = { result: string; leaves: number };
 type Start = { attempt_id?: string; error?: string; other_test?: boolean };
 type View = { remaining_ms: number; questions: { id: string; type: string; selected: string | null; options: { id: string; text: string }[] }[] };
-const start = (s = s1, t = testId) => val<Start>("select start_attempt($1, $2)", [s, t]);
+const runner = "00000000-0000-4000-8000-0000000000a1";
+const other = "00000000-0000-4000-8000-0000000000a2";
+const open = (s: string, a: string, r = runner, previous: string | null = null) =>
+  val<Watch>("select open_attempt($1, $2, $3, $4)", [s, a, r, previous]);
+/** Starts a test and opens it in a browser tab. */
+const start = async (s = s1, t = testId) => {
+  const r = await val<Start>("select start_attempt($1, $2)", [s, t]);
+  if (r.attempt_id) await open(s, r.attempt_id);
+  return r;
+};
 const view = (s: string, a: string) => val<View | undefined>("select attempt_view($1, $2)", [s, a]);
 const save = (s: string, a: string, answers: object[]) =>
-  val<{ result: string }>("select save_answers($1, $2, $3)", [s, a, JSON.stringify(answers)]).then((r) => r.result);
+  val<{ result: string }>("select save_answers($1, $2, $3, $4)", [s, a, runner, JSON.stringify(answers)]).then((r) => r.result);
 const submit = (s: string, a: string, answers: object[] = []) =>
-  val<string>("select submit_attempt($1, $2, $3, false)", [s, a, JSON.stringify(answers)]);
+  val<string>("select submit_attempt($1, $2, $3, $4, false)", [s, a, runner, JSON.stringify(answers)]);
 const attempt = async (a: string) =>
   (await db.query<{ status: string; score: number; total: number }>("select status, score, total from attempts where id = $1", [a])).rows[0];
 /** Moves an attempt into the past, as if this many seconds had gone by since its deadline. */
@@ -216,11 +226,13 @@ describe("finishing", () => {
     expect(marks.students[0].scores[testId].best).toBe(1);
     expect(marks.students[1].scores).toEqual({}); // not attempted is not 0
   });
-  it("shows correct answers as soon as the attempt is finished, and not before", async () => {
+  it("shows the score at once, and correct answers only when the teacher shows them", async () => {
     const a = (await start()).attempt_id!;
     const result = () => val<{ released: boolean; questions: unknown } | null>("select attempt_result($1, $2)", [a, s1]);
     expect(await result()).toMatchObject({ released: false, questions: null });
     await submit(s1, a);
+    expect(await result()).toMatchObject({ released: false, questions: null, score: 0 });
+    expect(await val("select release_answers($1, 'A', true)", [testId])).toBe(0);
     expect(await result()).toMatchObject({ released: true, score: 0 });
     expect(JSON.stringify(await result())).toContain("SECRET");
   });
@@ -238,6 +250,125 @@ describe("finishing", () => {
     expect([(await attempt(a)).score, (await attempt(b)).score]).toEqual([1, 0]);
     expect(await val("select change_correct_option($1, 'c')", [q.id])).toBe(2);
     expect([(await attempt(a)).score, (await attempt(b)).score]).toEqual([0, 1]);
+  });
+});
+
+describe("fair play", () => {
+  let n = 0;
+  const leaveId = () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;
+  const leave = (a: string, reason: string, ms: number, back = true, id = leaveId(), r = runner) =>
+    val<Watch>("select record_leave($1, $2, $3, $4, $5, $6, $7)", [s1, a, r, id, reason, ms, back]);
+  const row = (a: string) => db.query<Record<string, unknown>>("select * from attempts where id = $1", [a]).then((r) => r.rows[0]);
+  /** As if the test had started 10 minutes ago, so that longer absences are possible. */
+  const begin = async () => {
+    const a = (await start()).attempt_id!;
+    await db.query("update attempts set started_at = started_at - interval '10 minutes', deadline_at = deadline_at - interval '10 minutes' where id = $1", [a]);
+    return a;
+  };
+
+  it.each([["tab", 2900, 3000], ["window", 2900, 3000], ["fullscreen", 9900, 10000], ["closed", 14900, 15000]])(
+    "forgives a short absence and counts a long one: %s", async (reason, short, long) => {
+      const a = await begin();
+      expect(await leave(a, reason, short)).toMatchObject({ result: "ok", leaves: 0 });
+      expect(await leave(a, reason, long)).toMatchObject({ result: "ok", leaves: 1 });
+    });
+  it("counts one absence once, however often it is reported", async () => {
+    const a = await begin(), id = leaveId();
+    await leave(a, "tab", 0, false, id);
+    expect((await row(a)).away_since).not.toBeNull();
+    expect((await leave(a, "tab", 3050, false, id)).leaves).toBe(1);
+    expect((await leave(a, "tab", 60_000, true, id)).leaves).toBe(1);
+    expect((await leave(a, "tab", 60_000, true, id)).leaves).toBe(1);
+    expect((await row(a)).away_since).toBeNull();
+  });
+  it("submits the test the third time, with the answers saved so far", async () => {
+    const a = await begin();
+    await save(s1, a, [{ question_id: (await view(s1, a))!.questions[0].id, option_id: "a" }]);
+    await leave(a, "tab", 5000);
+    expect(await leave(a, "window", 5000)).toMatchObject({ result: "ok", leaves: 2 });
+    expect((await leave(a, "tab", 5000)).result).toBe("finished");
+    expect(await row(a)).toMatchObject({ status: "auto_submitted", end_reason: "left_test", score: 1, total: 4 });
+    expect((await leave(a, "tab", 5000)).result).toBe("finished");
+  });
+  it("counts a student who never comes back, without a word from the browser", async () => {
+    const a = await begin();
+    await leave(a, "tab", 0, false);
+    await val("select finalise_expired()");
+    expect((await row(a)).leave_count).toBe(0);
+    await db.exec("update attempt_leaves set left_at = left_at - interval '9 seconds'");
+    await val("select finalise_expired()");
+    expect((await row(a)).leave_count).toBe(1);
+  });
+  it("lets only the last tab answer, and reports the move but not a reload", async () => {
+    const a = await begin();
+    const q = (await view(s1, a))!.questions[0].id;
+    await open(s1, a, other, runner); // the same tab, loaded again
+    expect(await val("select count(*)::int from attempt_leaves")).toBe(0);
+    expect(await save(s1, a, [{ question_id: q, option_id: "a" }])).toBe("moved");
+    expect(await submit(s1, a)).toBe("moved");
+    expect((await leave(a, "tab", 9000)).result).toBe("moved");
+    expect(await open(s1, a, runner)).toMatchObject({ result: "ok", leaves: 0 }); // another computer
+    expect(await val("select string_agg(reason, ',') from attempt_leaves")).toBe("moved");
+    expect(await save(s1, a, [{ question_id: q, option_id: "a" }])).toBe("saved");
+  });
+  it("counts closing the page for a while, but not a quick reload", async () => {
+    const a = await begin();
+    await leave(a, "closed", 0, false);
+    expect((await open(s1, a, other, runner)).leaves).toBe(0);
+    await leave(a, "closed", 0, false, leaveId(), other);
+    await db.exec("update attempt_leaves set left_at = left_at - interval '16 seconds' where not is_back");
+    expect((await open(s1, a, runner, other)).leaves).toBe(1);
+  });
+  it("lets the teacher clear warnings, and reopen a stopped test with the time it had left", async () => {
+    const a = await begin();
+    const q = (await view(s1, a))!.questions[0].id;
+    await save(s1, a, [{ question_id: q, option_id: "a" }]);
+    await leave(a, "tab", 5000);
+    expect(await val("select allow_continue($1)", [a])).toBe("ok");
+    expect((await row(a)).leave_count).toBe(0);
+    for (let i = 0; i < 3; i++) await leave(a, "tab", 5000);
+    expect((await row(a)).end_reason).toBe("left_test");
+    // The class waits a minute before the teacher allows it.
+    await db.exec("update attempts set submitted_at = submitted_at - interval '1 minute', deadline_at = deadline_at - interval '1 minute'");
+    expect(await val("select allow_continue($1)", [a])).toBe("ok");
+    expect(await row(a)).toMatchObject({ status: "in_progress", leave_count: 0, end_reason: null, score: null, runner: null });
+    const left = (await open(s1, a)) as Watch & { remaining_ms: number };
+    expect(left.remaining_ms).toBeGreaterThan(290_000);
+    expect(left.remaining_ms).toBeLessThanOrEqual(300_000);
+    expect(await submit(s1, a)).toBe("done");
+    expect(await attempt(a)).toEqual({ status: "submitted", score: 1, total: 4 });
+    expect(await val("select allow_continue($1)", [a])).toBe("finished");
+  });
+  it("does not reopen a test once the answers are showing", async () => {
+    const a = await begin();
+    for (let i = 0; i < 3; i++) await leave(a, "tab", 5000);
+    await val("select release_answers($1, 'A', true)", [testId]);
+    expect(await val("select allow_continue($1)", [a])).toBe("answers_shown");
+  });
+  it("shows answers only when nobody in the section is still working, and closes the test", async () => {
+    const a = (await start()).attempt_id!, b = (await start(s2)).attempt_id!;
+    await submit(s1, a);
+    expect(await val("select release_answers($1, 'A', true)", [testId])).toBe(1);
+    expect(await val<object>("select attempt_result($1, $2)", [a, s1])).toMatchObject({ released: false });
+    await submit(s2, b);
+    expect(await val("select release_answers($1, 'A', true)", [testId])).toBe(0);
+    expect((await db.query("select is_open, answers_released from test_access where section = 'A'")).rows).toEqual([{ is_open: false, answers_released: true }]);
+    expect((await db.query("select answers_released from test_access where section = 'B'")).rows).toEqual([{ answers_released: false }]);
+    await expect(db.exec("update test_access set is_open = true")).rejects.toThrow(/closed_before_answers/);
+    await val("select release_answers($1, 'A', false)", [testId]);
+    expect(await val<object>("select attempt_result($1, $2)", [a, s1])).toMatchObject({ released: false, questions: null });
+  });
+  it("gives the teacher live warnings and stopped tests", async () => {
+    const a = await begin();
+    await leave(a, "tab", 5000);
+    await leave(a, "tab", 0, false);
+    const dash = () => val<{ live: Record<string, unknown>[]; stopped: Record<string, unknown>[] }>("select admin_dashboard(null, null, null)");
+    expect((await dash()).live[0]).toMatchObject({ leaves: 1, away_ms: expect.any(Number) });
+    for (let i = 0; i < 2; i++) await leave(a, "tab", 5000);
+    expect((await dash()).stopped).toMatchObject([{ id: a, roll_no: 1 }]);
+    const play = await val<{ attempts: { leaves: unknown[] }[]; questions: unknown[] }>("select admin_fair_play($1, 'A')", [testId]);
+    expect(play.attempts[0].leaves).toHaveLength(4);
+    expect(play.questions).toHaveLength(4);
   });
 });
 

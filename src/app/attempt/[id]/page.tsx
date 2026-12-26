@@ -17,5 +17,5 @@ export default async function AttemptPage({ params }: PageProps<"/attempt/[id]">
   const view = await rpc<AttemptView | null>("attempt_view", { p_student: student.id, p_attempt: id });
   if (!view) notFound();
   if (view.status !== "in_progress") redirect(`/attempt/${id}/result`);
-  return <TestRunner view={view} />;
+  return <TestRunner view={view} who={`8-${student.section} ${student.roll_no} ${student.name}`} />;
 }

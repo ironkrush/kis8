@@ -165,6 +165,18 @@ export async function grantAttempt(studentId: string, testId: string): Promise<R
   return done("One more attempt given.");
 }
 
+const ALLOW: Record<string, string> = {
+  answers_shown: "This section can already see the answers, so the test cannot go on.",
+  other_test: "This student is taking another test now.",
+};
+
+/** Clears a student's warnings. A test that was stopped for leaving goes on with the time it had left. */
+export async function allowContinue(attemptId: string): Promise<Reply> {
+  await requireAdmin();
+  const result = await rpc<string>("allow_continue", { p_attempt: id.parse(attemptId) });
+  return result === "ok" ? done("Done.") : { error: ALLOW[result] ?? "This test is already finished." };
+}
+
 // ------------------------------------------------------------ tests
 
 function checkQuestions(text: string) {
@@ -239,8 +251,20 @@ export async function saveAccess(
 ): Promise<Reply> {
   await requireAdmin();
   const row = { test_id: id.parse(testId), section: section.parse(sectionName), ...accessSchema.parse(values) };
-  must(await serviceClient().from("test_access").upsert(row).select("section"));
+  // Opening a test again hides its answers.
+  const hide = row.is_open ? { answers_released: false } : {};
+  must(await serviceClient().from("test_access").upsert({ ...row, ...hide }).select("section"));
   return done(`8-${row.section} saved.`);
+}
+
+export async function showAnswers(testId: string, sectionName: string, show: boolean): Promise<Reply> {
+  await requireAdmin();
+  const name = section.parse(sectionName);
+  await rpc("finalise_expired");
+  const busy = await rpc<number>("release_answers", { p_test: id.parse(testId), p_section: name, p_show: z.boolean().parse(show) });
+  if (busy > 0)
+    return { error: `${busy} ${busy === 1 ? "student is" : "students are"} still taking this test in 8-${name}. Wait until they finish.` };
+  return done(show ? `8-${name} can see the answers now.` : `Answers hidden from 8-${name}.`);
 }
 
 export async function changeAnswer(questionId: string, optionId: string): Promise<Reply> {

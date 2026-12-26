@@ -5,6 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { AnswerReview } from "@/components/answer-review";
 import { Wave } from "@/components/brand";
+import { WaitForTeacher } from "@/components/wait-for-teacher";
 import { requireStudent } from "@/lib/student";
 import { rpc } from "@/lib/supabase/service";
 import type { AttemptResult } from "@/lib/types";
@@ -57,7 +58,9 @@ export default async function ResultPage({ params }: PageProps<"/attempt/[id]/re
             </div>
           </div>
           <p className="mt-4 text-xl font-extrabold">{message(pct)}</p>
-          {r.status === "auto_submitted" && <p className="mt-1">Time was up, so the test was submitted for you.</p>}
+          {r.status === "auto_submitted" && !r.end_reason && (
+            <p className="mt-1">Time was up, so the test was submitted for you.</p>
+          )}
           <p className="mt-1 inline-flex items-center gap-2 text-white/85">
             <CircleCheckBig aria-hidden className="size-4" /> Your marks are saved.
           </p>
@@ -68,8 +71,19 @@ export default async function ResultPage({ params }: PageProps<"/attempt/[id]/re
         <Link href="/home" className="btn">
           <ArrowLeft aria-hidden className="size-4" /> Back to chapters
         </Link>
+        {r.end_reason === "left_test" && (
+          <div className="alert mt-6">
+            <p className="font-bold">You left the test 3 times, so it was submitted.</p>
+            <p>If something went wrong with the computer, tell your teacher now and keep this page open.</p>
+            {!r.released && <WaitForTeacher />}
+          </div>
+        )}
         <h2 className="mt-8 text-2xl font-extrabold">Answers</h2>
-        <AnswerReview questions={r.questions ?? []} />
+        {r.questions ? (
+          <AnswerReview questions={r.questions} />
+        ) : (
+          <p className="card mt-4 p-6">Your teacher will show the correct answers when everyone has finished. Come back to this page then.</p>
+        )}
       </div>
     </>
   );

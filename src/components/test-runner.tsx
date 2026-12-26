@@ -1,11 +1,14 @@
 "use client";
-import { ArrowLeft, ArrowRight, Clock3, CloudCheck, Flag, Send } from "lucide-react";
+import { ArrowLeft, ArrowRight, Clock3, CloudCheck, Flag, Maximize, MonitorX, Send, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type GuardState, MAX_LEAVES, useGuard } from "@/components/use-guard";
+import { leaveFullScreen } from "@/lib/full-screen";
 import type { AttemptView } from "@/lib/types";
 
 const LETTERS = "ABCD";
 const RETRY_MS = 2000;
+const SYNC_MS = 15_000;
 type SaveState = "saved" | "saving" | "retrying" | "logged_out";
 type Stored = { pending: Record<string, string>; marked: string[] };
 
@@ -41,12 +44,50 @@ const post = (url: string, body: unknown) =>
 const never = () => () => {};
 
 /** Unsent answers live in the browser, so the test is drawn only once the browser is ready. */
-export function TestRunner({ view }: { view: AttemptView }) {
+export function TestRunner(props: { view: AttemptView; who: string }) {
   const ready = useSyncExternalStore(never, () => true, () => false);
-  return ready ? <Runner view={view} /> : <p className="p-6">Opening your test...</p>;
+  return ready ? <Runner {...props} /> : <p className="p-6">Opening your test...</p>;
 }
 
-function Runner({ view }: { view: AttemptView }) {
+/** Shown in place of the question while the student is not properly in the test. */
+function Gate({ state, onEnter }: { state: Exclude<GuardState, "ok">; onEnter: () => Promise<boolean> }) {
+  const [failed, setFailed] = useState(false);
+  if (state === "opening") return <p className="card p-7 text-lg font-bold">Opening your test...</p>;
+  const moved = state === "moved";
+  const Icon = moved ? MonitorX : Maximize;
+  return (
+    <section className="card p-7 text-center sm:p-12">
+      <Icon aria-hidden className="mx-auto size-12 text-violet" />
+      <h2 className="mt-4 text-2xl font-extrabold">
+        {moved ? "Your test is open somewhere else" : state === "away" ? "You have left the test" : "Go to full screen to see the questions"}
+      </h2>
+      <p className="mx-auto mt-2 max-w-md">
+        {moved
+          ? "It was opened in another tab or on another computer, so this page has stopped. If that was not you, tell your teacher now."
+          : "The timer is still running. Your answers are saved."}
+      </p>
+      {!moved && (
+        <button type="button" className="btn btn-go mt-6" onClick={async () => setFailed(!(await onEnter()))}>
+          Go to the questions
+        </button>
+      )}
+      {failed && <p className="alert mt-4">Full screen did not open. Press the button again, or ask your teacher.</p>}
+    </section>
+  );
+}
+
+/** The student's name, faintly across the question, so that a photo shows whose screen it was. */
+function NameMark({ who }: { who: string }) {
+  return (
+    <div aria-hidden data-testid="name-mark" className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
+      <p className="absolute -inset-24 -rotate-12 text-lg leading-[5rem] font-bold break-words text-ink/8">
+        {`${who} \u00a0 \u00a0 `.repeat(60)}
+      </p>
+    </div>
+  );
+}
+
+function Runner({ view, who }: { view: AttemptView; who: string }) {
   const router = useRouter();
   const { questions } = view;
   const key = `kis8:${view.id}`;
@@ -75,19 +116,29 @@ function Runner({ view }: { view: AttemptView }) {
     finished.current = true;
     try {
       localStorage.removeItem(key);
+      localStorage.removeItem(`kis8:left:${view.id}`);
     } catch {}
+    leaveFullScreen();
     router.replace(`/attempt/${view.id}/result`);
   }, [key, router, view.id]);
 
+  const loggedOut = useCallback(() => setSaveState("logged_out"), []);
+  const { runner, live, state, leaves, setLeaves, lose, enter } = useGuard({
+    attemptId: view.id,
+    finished,
+    onFinished: showResult,
+    onLoggedOut: loggedOut,
+  });
+
   const flush = useCallback(async () => {
     clearTimeout(timer.current);
-    if (sending.current || finished.current) return;
+    if (sending.current || finished.current || !live.current) return;
     const batch = { ...pending.current };
     if (Object.keys(batch).length === 0) return setSaveState("saved");
     sending.current = true;
     let again = false;
     try {
-      const res = await post(`${url}/answers`, { answers: toList(batch) });
+      const res = await post(`${url}/answers`, { runner, answers: toList(batch) });
       const body = (await res.json()) as { result: string; remaining_ms?: number };
       if (body.result === "saved") {
         for (const [q, o] of Object.entries(batch)) if (pending.current[q] === o) delete pending.current[q];
@@ -99,6 +150,8 @@ function Runner({ view }: { view: AttemptView }) {
         setSaveState("logged_out");
       } else if (body.result === "finished" || body.result === "late") {
         showResult();
+      } else if (body.result === "moved") {
+        lose();
       } else if (body.result === "invalid") {
         pending.current = {};
         store(key, { ...load(key), pending: {} });
@@ -111,7 +164,7 @@ function Runner({ view }: { view: AttemptView }) {
       sending.current = false;
     }
     if (again) void flushRef.current();
-  }, [key, showResult, url]);
+  }, [key, live, lose, runner, showResult, url]);
   const flushRef = useRef(flush);
   useEffect(() => {
     flushRef.current = flush;
@@ -125,20 +178,25 @@ function Runner({ view }: { view: AttemptView }) {
       dialog.current?.close();
       for (;;) {
         try {
-          const res = await post(`${url}/submit`, { answers: toList(pending.current), auto });
+          const res = await post(`${url}/submit`, { runner, answers: toList(pending.current), auto });
           if (res.status === 401) {
             finished.current = false;
             setFinishing(false);
             return setSaveState("logged_out");
           }
           if (res.ok) return showResult();
+          if (res.status === 409) {
+            finished.current = false;
+            setFinishing(false);
+            return lose();
+          }
           if (res.status === 404) return router.replace("/home");
           if (res.status === 400) pending.current = {}; // damaged data in the browser must not block submitting
         } catch {}
         await new Promise((r) => setTimeout(r, RETRY_MS));
       }
     },
-    [router, showResult, url],
+    [lose, router, runner, showResult, url],
   );
 
   // Countdown, from the time left that the server reported.
@@ -152,36 +210,43 @@ function Runner({ view }: { view: AttemptView }) {
       }
       last = left;
       setRemaining(left);
-      if (left === 0) void finish(true);
+      if (left === 0 && live.current) void finish(true);
     };
     const id = setInterval(tick, 250);
     return () => clearInterval(id);
-  }, [finish, view.remaining_ms]);
+  }, [finish, live, view.remaining_ms]);
 
-  // Ask the server for the real time left on opening, and when the computer wakes or reconnects.
+  // Ask the server for the real time left and the warnings: on opening, every 15 seconds, and when
+  // the computer wakes or reconnects.
+  const opened = state !== "opening";
   useEffect(() => {
+    if (!opened) return;
     const sync = async () => {
       if (document.visibilityState !== "visible" || finished.current) return;
       try {
-        const res = await fetch(url, { cache: "no-store" });
+        const res = await fetch(`${url}?runner=${runner}`, { cache: "no-store" });
         if (res.status === 401) return setSaveState("logged_out");
-        const body = (await res.json()) as { status?: string; remaining_ms?: number };
+        const body = (await res.json()) as { status?: string; remaining_ms?: number; leaves?: number; moved?: boolean };
         if (body.status && body.status !== "in_progress") return showResult();
         if (body.remaining_ms !== undefined) deadline.current = performance.now() + body.remaining_ms;
+        if (body.leaves !== undefined) setLeaves(body.leaves);
+        if (body.moved) return lose();
         void flushRef.current();
       } catch {
         // Offline. The countdown carries on and saving retries by itself.
       }
     };
     void sync();
+    const every = setInterval(sync, SYNC_MS);
     document.addEventListener("visibilitychange", sync);
     window.addEventListener("online", sync);
     return () => {
       document.removeEventListener("visibilitychange", sync);
       window.removeEventListener("online", sync);
+      clearInterval(every);
       clearTimeout(timer.current);
     };
-  }, [showResult, url]);
+  }, [lose, opened, runner, setLeaves, showResult, url]);
 
   const question = questions[index];
   const choose = useCallback(
@@ -207,7 +272,7 @@ function Runner({ view }: { view: AttemptView }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || dialog.current?.open) return;
+      if (state !== "ok" || e.ctrlKey || e.metaKey || e.altKey || dialog.current?.open) return;
       if (e.key === "ArrowRight") go(index + 1);
       else if (e.key === "ArrowLeft") go(index - 1);
       else {
@@ -219,14 +284,14 @@ function Runner({ view }: { view: AttemptView }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [choose, go, index, question]);
+  }, [choose, go, index, question, state]);
 
   const unanswered = questions.filter((q) => !answers[q.id]).length;
   const answered = questions.length - unanswered;
   const low = remaining <= 60_000;
 
   return (
-    <>
+    <div className="no-print select-none">
       <header className="hero sticky top-0 z-10 shadow-card">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2">
         <div>
@@ -261,8 +326,20 @@ function Runner({ view }: { view: AttemptView }) {
         </p>
       )}
 
+      {leaves > 0 && (
+        <p role="alert" className="alert mt-3 flex items-center gap-2 font-bold">
+          <TriangleAlert aria-hidden className="size-5 shrink-0" />
+          Warning {leaves} of {MAX_LEAVES}: you left the test. {leaves === MAX_LEAVES - 1 ? "Next time" : "The third time"}, it is submitted.
+        </p>
+      )}
+
+      {state !== "ok" ? (
+        <div className="mt-5">
+          <Gate state={state} onEnter={enter} />
+        </div>
+      ) : (
       <div className="mt-5 grid items-start gap-5 lg:grid-cols-[1fr_19rem]">
-        <section className="card p-4 sm:p-7" aria-label={`Question ${index + 1} of ${questions.length}`}>
+        <section className="card relative p-4 sm:p-7" aria-label={`Question ${index + 1} of ${questions.length}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-bold text-brand">
               Question {index + 1} of {questions.length}
@@ -308,6 +385,7 @@ function Runner({ view }: { view: AttemptView }) {
               {marked.includes(question.id) ? "Remove mark" : "Mark for review"}
             </button>
           </div>
+          <NameMark who={who} />
         </section>
 
         <aside className="card p-5 lg:sticky lg:top-24">
@@ -352,6 +430,7 @@ function Runner({ view }: { view: AttemptView }) {
           </p>
         </aside>
       </div>
+      )}
 
       <dialog ref={dialog} aria-labelledby="confirm" className="modal">
         <h2 id="confirm" className="text-2xl font-extrabold">
@@ -379,6 +458,6 @@ function Runner({ view }: { view: AttemptView }) {
         </div>
       )}
       </div>
-    </>
+    </div>
   );
 }

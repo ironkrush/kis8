@@ -60,6 +60,14 @@ const confirm = (page: Page) => page.getByRole("button", { name: "Yes, continue"
 const pinOf = (page: Page, name: string) => page.locator("li").filter({ hasText: name }).getByTestId("pin");
 const chooseOption = (page: Page, text: string) => page.getByRole("radio").filter({ hasText: text }).click();
 
+const enter = (page: Page) => page.getByRole("button", { name: "Go to the questions" }).click();
+/** Pretends that the student went to another tab: a test browser cannot really hide a page. */
+const goAway = (page: Page, away: boolean) =>
+  page.evaluate((hidden) => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, away);
+
 test.describe.configure({ mode: "serial" });
 test.beforeAll(async ({ browser }) => {
   await cleanUp();
@@ -163,6 +171,8 @@ test("a student takes the test: no leaks, saves, survives refresh and lost netwo
   await asha.getByRole("button", { name: "Start the test" }).dblclick();
   await expect(asha.getByText("Question 1 of 4").first()).toBeVisible();
   attemptUrl = asha.url();
+  expect(await asha.evaluate(() => document.fullscreenElement !== null)).toBe(true);
+  await expect(asha.getByTestId("name-mark")).toContainText("8-B 901 Asha Test");
   await expect(asha.getByText("Log out")).toHaveCount(0);
   await expect(admin.getByText("Taking a test now (1)")).toBeVisible(); // no refresh on the dashboard
 
@@ -186,7 +196,11 @@ test("a student takes the test: no leaks, saves, survives refresh and lost netwo
   // Refresh: same attempt, same answer, clock still running down.
   await db.from("attempts").update({ deadline_at: new Date(Date.now() + 5 * 60_000 + 4000).toISOString() }).eq("id", attemptUrl.split("/").pop());
   await asha.reload();
+  await expect(asha.getByText("Go to full screen to see the questions")).toBeVisible();
+  await expect(asha.getByRole("radio")).toHaveCount(0);
+  await enter(asha);
   await expect(asha.getByRole("button", { name: /, answered, marked/ })).toBeVisible();
+  await expect(asha.getByText(/^Warning/)).toHaveCount(0); // a reload is not leaving
   await expect(asha.getByTestId("clock")).toHaveText(/^0[45]:/);
   await expect(asha.getByRole("status").filter({ hasText: "5 minutes left" })).toBeVisible();
 
@@ -219,18 +233,22 @@ test("another student cannot open, save or submit that attempt", async ({ browse
   const send = (path: string, data: object, origin = "http://localhost:3123") =>
     bhavin.request.post(path, { data, headers: { origin } }).then((r) => r.status());
   expect(await bhavin.request.get(api).then((r) => r.status())).toBe(404);
-  expect(await send(`${api}/submit`, { answers: [], auto: false })).toBe(404);
-  expect(await send(`${api}/submit`, { answers: [], auto: false }, "https://evil.example")).toBe(403);
+  const runner = "00000000-0000-4000-8000-0000000000a1";
+  expect(await send(`${api}/submit`, { runner, answers: [], auto: false })).toBe(404);
+  expect(await send(`${api}/watch`, { runner, open: true })).toBe(404);
+  for (const path of ["submit", "watch"])
+    expect(await send(`${api}/${path}`, { runner, open: true, answers: [], auto: false }, "https://evil.example")).toBe(403);
   await bhavin.context().close();
 });
 
-test("submitting asks first, gives one result, and then shows the answers", async () => {
+test("submitting asks first, and gives one result, without the answers", async () => {
   await asha.getByRole("button", { name: "Submit test" }).click();
   await expect(asha.getByText("You have answered every question.")).toBeVisible();
   await asha.getByRole("button", { name: "Yes, submit" }).dblclick();
   await expect(asha.getByTestId("score")).toHaveText("3 / 4");
-  await expect(asha.getByText("ZZSECRET").first()).toBeVisible();
-  await expect(asha.getByText("(correct answer)")).toHaveCount(4);
+  await expect(asha.getByText("Your teacher will show the correct answers")).toBeVisible();
+  expect(await asha.content()).not.toContain("ZZSECRET");
+  expect(await asha.evaluate(() => document.fullscreenElement)).toBeNull();
   await expect(admin.getByRole("link", { name: /Asha Test/ })).toBeVisible(); // live again
   await shot(admin, "dashboard");
   await asha.goBack().catch(() => {});
@@ -282,6 +300,7 @@ test("five wrong PINs lock the login, also in parallel, and the teacher can unlo
   await expect(pinOf(admin, "Charu Test")).not.toHaveText(pins[903]);
   await expect(admin.getByText("New", { exact: true })).toBeVisible();
   const fresh = await pinOf(admin, "Charu Test").innerText();
+  pins[903] = fresh;
   await expect(pinOf(second, "Charu Test")).toHaveText(fresh, { timeout: 20_000 });
   await second.close();
   await charu.reload();
@@ -320,12 +339,112 @@ test("marks, analysis, re-marking, exports and backup", async () => {
 
   await asha.reload();
   await expect(asha.getByTestId("score")).toHaveText("4 / 4");
-  await shot(asha, "result");
 
   await admin.goto(admin.url());
   const backup = (await (await admin.request.get("/api/admin/backup")).json()) as Record<string, object[]>;
   expect(backup.answers.length).toBeGreaterThanOrEqual(5);
   expect(JSON.stringify(backup)).not.toMatch(/pin_hash|pin_cipher|\$2[aby]\$/);
+});
+
+test("leaving the test: hidden, warned, stopped the third time, and allowed again", async ({ browser }) => {
+  await admin.goto("/admin?section=B");
+  const charu = await login(browser, 903, pins[903]);
+  await expect(charu).toHaveURL(/\/home/);
+  await charu.goto(`/test/${testId}`);
+  await charu.getByRole("button", { name: "Start the test" }).click();
+  await expect(charu.getByText("Question 1 of 4").first()).toBeVisible();
+  await charu.keyboard.press("a");
+  await expect(charu.getByText("Saved", { exact: true })).toBeVisible();
+
+  // Copying, printing and the right-click menu are blocked, and text cannot be selected.
+  expect(await charu.evaluate(() => ["copy", "cut", "paste", "contextmenu", "dragstart"].map((n) => document.querySelector("#prompt")!.dispatchEvent(new Event(n, { bubbles: true, cancelable: true }))))).toEqual(Array(5).fill(false));
+  expect(await charu.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "p", ctrlKey: true, cancelable: true })))).toBe(false);
+  expect(await charu.locator("#prompt").evaluate((e) => getComputedStyle(e).userSelect)).toBe("none");
+  await charu.emulateMedia({ media: "print" });
+  await expect(charu.locator("#prompt")).toBeHidden();
+  await charu.emulateMedia({ media: null });
+
+  // A moment away hides the questions but is not counted.
+  await goAway(charu, true);
+  await expect(charu.getByText("You have left the test")).toBeVisible();
+  await expect(charu.locator("#prompt")).toHaveCount(0);
+  await goAway(charu, false);
+  await expect(charu.locator("#prompt")).toBeVisible();
+  await expect(charu.getByText(/^Warning/)).toHaveCount(0);
+
+  // Leaving full screen counts only after 10 seconds.
+  await charu.evaluate(() => document.exitFullscreen());
+  await expect(charu.getByText("You have left the test")).toBeVisible();
+  await enter(charu);
+  await expect(charu.locator("#prompt")).toBeVisible();
+  await expect(charu.getByText(/^Warning/)).toHaveCount(0);
+
+  await goAway(charu, true);
+  await expect(admin.getByText(/Away now/)).toBeVisible();
+  await expect(charu.getByText("Warning 1 of 3")).toBeVisible();
+  await goAway(charu, false);
+  await expect(admin.getByText("1 of 3")).toBeVisible();
+  await shot(charu, "warning");
+  await shot(admin, "dashboard-warning");
+
+  // The network is down while away: it is reported afterwards.
+  await charu.context().setOffline(true);
+  await goAway(charu, true);
+  await charu.waitForTimeout(3300);
+  await goAway(charu, false);
+  await charu.context().setOffline(false);
+  await expect(charu.getByText("Warning 2 of 3")).toBeVisible();
+
+  await goAway(charu, true);
+  await expect(charu).toHaveURL(/\/result$/, { timeout: 15_000 });
+  await goAway(charu, false);
+  await expect(charu.getByText("You left the test 3 times")).toBeVisible();
+  await shot(charu, "stopped");
+
+  await expect(admin.getByText("Stopped for leaving the test 3 times (1)")).toBeVisible();
+  await shot(admin, "dashboard-stopped");
+  await admin.getByRole("button", { name: "Allow to continue" }).click();
+  await expect(charu.getByText("Go to full screen to see the questions")).toBeVisible({ timeout: 15_000 });
+  await enter(charu);
+  await expect(charu.getByRole("button", { name: /, answered/ })).toHaveCount(1);
+  await expect(charu.getByText(/^Warning/)).toHaveCount(0);
+
+  // Opening the test on another computer stops the first one.
+  const second = await login(browser, 903, pins[903]);
+  await expect(second).toHaveURL(/\/home/);
+  await second.goto(charu.url());
+  await enter(second);
+  await expect(second.locator("#prompt")).toBeVisible();
+  await charu.keyboard.press("b");
+  await expect(charu.getByText("Your test is open somewhere else")).toBeVisible();
+  await second.getByRole("button", { name: "Submit test" }).click();
+  await second.getByRole("button", { name: "Yes, submit" }).click();
+  await expect(second.getByTestId("score")).toBeVisible();
+  await charu.context().close();
+  await second.context().close();
+});
+
+test("the fair play page, and showing the answers to a section", async () => {
+  await admin.goto(`/admin/fair-play?section=B&test=${testId}`);
+  await expect(admin.getByText("Left the test (")).toBeVisible();
+  const charu = admin.locator("details").filter({ hasText: "Charu Test" });
+  await charu.getByText("Show times").click();
+  await expect(charu.getByText("Another tab, or minimised")).toHaveCount(4);
+  await expect(charu.getByText("Opened in another tab or computer")).toBeVisible();
+  await shot(admin, "fair-play");
+
+  await asha.reload();
+  expect(await asha.content()).not.toContain("ZZSECRET");
+  await admin.goto(`/admin/tests/${testId}`);
+  await admin.getByRole("button", { name: "Let 8-B see the answers" }).click();
+  await confirm(admin);
+  await expect(admin.getByRole("button", { name: "Hide answers from 8-B" })).toBeVisible();
+  await expect(admin.locator("li").filter({ hasText: "8-B" }).getByRole("button", { name: /^Closed/ })).toBeVisible();
+  await shot(admin, "answers-shown");
+  await asha.reload();
+  await expect(asha.getByText("ZZSECRET").first()).toBeVisible();
+  await expect(asha.getByText("(correct answer)")).toHaveCount(4);
+  await shot(asha, "result");
 });
 
 test("the teacher can change the password, but only with the current one", async ({ browser }) => {

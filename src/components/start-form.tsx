@@ -1,13 +1,17 @@
 "use client";
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import { startTest } from "@/app/actions";
+import { enterFullScreen, leaveFullScreen } from "@/lib/full-screen";
 
 export function StartForm({ testId }: { testId: string }) {
   const [state, action, pending] = useActionState(startTest.bind(null, testId), {});
+  useEffect(() => {
+    if (state.error) leaveFullScreen();
+  }, [state]);
   return (
     <form action={action} className="mt-6">
       <div aria-live="polite">{state.error && <p className="alert mb-4">{state.error}</p>}</div>
-      <button className="btn btn-go w-full" disabled={pending}>
+      <button className="btn btn-go w-full" disabled={pending} onClick={() => void enterFullScreen()}>
         {pending ? "Starting..." : "Start the test"}
       </button>
     </form>

@@ -63,8 +63,10 @@ async function oneStudent(roll: number, testId: string) {
   const questions = ok(await db.from("questions").select("id").eq("test_id", testId));
   const post = (name: string, action: string, body: object) =>
     call(name, `/api/attempts/${id}/${action}`, { method: "POST", headers: { ...origin, cookie, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  for (const q of questions) await post("save answer", "answers", { answers: [{ question_id: q.id, option_id: "a" }] });
-  await Promise.all([1, 2].map(() => post("submit", "submit", { answers: [], auto: false })));
+  const runner = crypto.randomUUID();
+  await post("take over", "watch", { runner, open: true });
+  for (const q of questions) await post("save answer", "answers", { runner, answers: [{ question_id: q.id, option_id: "a" }] });
+  await Promise.all([1, 2].map(() => post("submit", "submit", { runner, answers: [], auto: false })));
   const result = await call("result", `${path}/result`, { headers: { cookie } });
   if (!/15<!-- --> \/ <!-- -->15|15 \/ 15/.test(result.text)) throw new Error("Wrong score");
 }

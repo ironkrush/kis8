@@ -3,7 +3,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { newDatabase } from "./new-database";
 
-const tables = ["admins", "students", "chapters", "tests", "questions", "test_access", "attempt_grants", "attempts", "answers", "student_pins"];
+const tables = ["admins", "students", "chapters", "tests", "questions", "test_access", "attempt_grants", "attempts", "answers", "student_pins", "attempt_leaves"];
 const adminId = "00000000-0000-0000-0000-00000000000a";
 const strangerId = "00000000-0000-0000-0000-00000000000b";
 const hash = "$2b$10$notarealhashjustfortests";
@@ -35,6 +35,7 @@ beforeAll(async () => {
     values ('${student}', '${test}', 1, now() + interval '15 minutes', '[]', '{}') returning id`);
   await db.exec(`insert into answers (attempt_id, question_id, selected_option_id) values ('${attempt}', '${question}', 'a');
     insert into test_access (test_id, section) values ('${test}', 'A');
+    insert into attempt_leaves (attempt_id, id, reason) values ('${attempt}', '${attempt}', 'tab');
     insert into attempt_grants (student_id, test_id) values ('${student}', '${test}');
     insert into student_pins (student_id, pin_cipher) values ('${student}', 'v1.x')`);
   ids = { student, test, question, attempt };

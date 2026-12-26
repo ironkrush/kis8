@@ -4,7 +4,7 @@ import { json, sameOrigin } from "@/lib/api";
 import { getStudent } from "@/lib/student";
 import { rpc } from "@/lib/supabase/service";
 
-const body = z.object({ answers: answersSchema, auto: z.boolean() });
+const body = z.object({ answers: answersSchema, auto: z.boolean(), runner: z.uuid() });
 
 export async function POST(request: Request, { params }: RouteContext<"/api/attempts/[id]/submit">) {
   if (!sameOrigin(request)) return json({ result: "forbidden" }, 403);
@@ -16,8 +16,9 @@ export async function POST(request: Request, { params }: RouteContext<"/api/atte
   const result = await rpc<string>("submit_attempt", {
     p_student: student.id,
     p_attempt: id,
+    p_runner: input.data.runner,
     p_answers: input.data.answers,
     p_auto: input.data.auto,
   });
-  return json({ result }, result === "done" ? 200 : result === "not_found" ? 404 : 400);
+  return json({ result }, { done: 200, not_found: 404, moved: 409 }[result] ?? 400);
 }

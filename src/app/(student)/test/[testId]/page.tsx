@@ -1,4 +1,4 @@
-import { ArrowLeft, Clock3, FileQuestion, Lightbulb, RotateCcw, Save, Send, Star } from "lucide-react";
+import { ArrowLeft, Clock3, FileQuestion, Lightbulb, Maximize, MonitorX, RotateCcw, Save, Send, Star } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -28,7 +28,9 @@ export default async function RulesPage({ params }: PageProps<"/test/[testId]">)
     [Clock3, "The timer starts at once and cannot be paused."],
     [Save, "Your answers save by themselves. If the computer stops, log in again and carry on."],
     [Send, "Your marks count once you submit. When time is up, the test submits by itself."],
-    [Lightbulb, "You see the correct answers after you submit."],
+    [Maximize, "The test opens in full screen. Stay in it: do not open another tab, window or app."],
+    [MonitorX, "If you leave the test, you get a warning. The third time, your test is submitted. Your teacher sees every time you leave."],
+    [Lightbulb, "You see your score at once, and the correct answers when your teacher shows them."],
   ] as const;
 
   return (

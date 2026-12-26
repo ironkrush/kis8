@@ -72,7 +72,7 @@ export default async function StudentMarksPage({ params, searchParams }: PagePro
             {open.status === "in_progress" ? "In progress" : `Score ${open.score} / ${open.total}`}. Started{" "}
             {formatDate(open.started_at)}
             {open.submitted_at && `, finished ${formatDate(open.submitted_at)}`}
-            {open.status === "auto_submitted" && " (time ran out)"}.
+            {open.status === "auto_submitted" && (open.end_reason ? " (stopped for leaving the test)" : " (time ran out)")}.
           </p>
           <AnswerReview questions={open.questions ?? []} />
         </section>

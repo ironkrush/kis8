@@ -1,5 +1,5 @@
 "use client";
-import { ChartNoAxesColumn, ClipboardList, FileText, KeyRound, LayoutDashboard, UsersRound } from "lucide-react";
+import { ChartNoAxesColumn, ClipboardList, FileText, KeyRound, LayoutDashboard, ShieldCheck, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -7,6 +7,7 @@ const LINKS = [
   ["/admin", "Dashboard", LayoutDashboard],
   ["/admin/marks", "Marks", ClipboardList],
   ["/admin/analysis", "Questions", ChartNoAxesColumn],
+  ["/admin/fair-play", "Fair play", ShieldCheck],
   ["/admin/tests", "Tests", FileText],
   ["/admin/students", "Students", UsersRound],
   ["/admin/account", "Password", KeyRound],

@@ -1,15 +1,18 @@
 "use client";
-import { ArrowDown, ArrowUp, Gauge, type LucideIcon, Radio, UsersRound } from "lucide-react";
+import { ArrowDown, ArrowUp, Gauge, type LucideIcon, Radio, TriangleAlert, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { allowContinue } from "@/app/admin/actions";
+import { ActionButton } from "@/components/admin/action-button";
 import { Bars } from "@/components/admin/bars";
 import { browserClient } from "@/lib/supabase/browser";
 
 type Person = { id: string; name: string; section: string; roll_no: number; chapter_number: number; title: string };
 export type DashboardData = {
-  live: (Person & { answered: number; total: number; remaining_ms: number })[];
-  recent: (Person & { student_id: string; score: number; total: number; status: string; submitted_at: string })[];
+  live: (Person & { answered: number; total: number; remaining_ms: number; leaves: number; away_ms: number | null })[];
+  stopped: (Person & { left_ms: number })[];
+  recent: (Person & { student_id: string; score: number; total: number; status: string; end_reason: string | null; submitted_at: string })[];
   strength: number;
   attempted: number;
   average: number | null;
@@ -98,6 +101,30 @@ export function Dashboard({ initial, query }: { initial: DashboardData; query: s
         ))}
       </dl>
 
+      {data.stopped.length > 0 && (
+        <section className="card mt-4 border-coral/40 p-5" aria-label="Tests stopped for leaving">
+          <h2 className="flex items-center gap-2 text-lg font-extrabold text-coral">
+            <TriangleAlert aria-hidden className="size-5" /> Stopped for leaving the test 3 times ({data.stopped.length})
+          </h2>
+          <p className="text-soft">If there was a real problem, such as a pop-up or a power cut, let the student carry on.</p>
+          <ul className="mt-2">
+            {data.stopped.map((a) => (
+              <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-2">
+                <span>
+                  <strong>
+                    8-{a.section} {a.roll_no}. {a.name}
+                  </strong>
+                  <span className="block text-sm text-soft">
+                    Ch {a.chapter_number}, {a.title}, {left(a.left_ms)} left
+                  </span>
+                </span>
+                <ActionButton action={allowContinue.bind(null, a.id)}>Allow to continue</ActionButton>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <div className="mt-4 grid items-start gap-4 xl:grid-cols-2">
         <section className="card p-5">
           <h2 className="flex items-center gap-2 text-lg font-extrabold">
@@ -114,7 +141,8 @@ export function Dashboard({ initial, query }: { initial: DashboardData; query: s
                     <th className="py-2 pr-3">Student</th>
                     <th className="pr-3">Test</th>
                     <th className="pr-3">Answered</th>
-                    <th className="whitespace-nowrap">Time left</th>
+                    <th className="pr-3 whitespace-nowrap">Time left</th>
+                    <th>Left the test</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -129,7 +157,20 @@ export function Dashboard({ initial, query }: { initial: DashboardData; query: s
                       <td className="pr-3 tabular-nums">
                         {a.answered} / {a.total}
                       </td>
-                      <td className="tabular-nums">{left(a.remaining_ms)}</td>
+                      <td className="pr-3 tabular-nums">{left(a.remaining_ms)}</td>
+                      <td>
+                        {a.away_ms !== null && (
+                          <span className="chip bg-coral text-white tabular-nums">Away now, {left(a.away_ms)}</span>
+                        )}
+                        {a.leaves > 0 && (
+                          <span className="flex flex-wrap items-center gap-1">
+                            <span className="chip bg-coral-wash text-coral">{a.leaves} of 3</span>
+                            <ActionButton className="btn-small" action={allowContinue.bind(null, a.id)}>
+                              Clear
+                            </ActionButton>
+                          </span>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -151,7 +192,7 @@ export function Dashboard({ initial, query }: { initial: DashboardData; query: s
                     </Link>
                     <span className="block text-sm text-soft">
                       Ch {a.chapter_number}, {a.title}, {time(a.submitted_at)}
-                      {a.status === "auto_submitted" && ", time ran out"}
+                      {a.status === "auto_submitted" && (a.end_reason ? ", stopped for leaving" : ", time ran out")}
                     </span>
                   </span>
                   <strong className="tabular-nums">

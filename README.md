@@ -27,9 +27,22 @@ A login that is not in the `admins` table has no access to anything. To change y
 1. **Students > Import a class list.** Use a CSV with the columns `section,roll_no,name`. The PINs then show next to each name, and **Print PIN slips** makes slips to hand out.
 2. **Tests > Import questions.** Choose a chapter file. Tests arrive as drafts.
 3. Open the test, check the questions, choose **Publish**, then open it for a section.
-4. Each student sees the correct answers right after submitting. When everyone has finished, close the test for that section.
+4. Each student sees only their score after submitting. When everyone has finished, choose **Let 8-A see the answers** on the test page. This also closes the test. If another section still has to take the same test, wait for them too.
 
 The order of the questions depends on the roll number. In a test of 15 questions, two students of the same section have the same question under the same number only if their rolls are 15, 30, ... apart. So seat students in roll number order, and keep rolls 1 and 16 away from each other.
+
+### Rules against cheating
+
+Use Microsoft Edge or Google Chrome on the school computers.
+
+- The test opens in full screen. Leaving it, or going to another tab, window or app, hides the questions while the timer runs.
+- The first and second time give a warning. The third time submits the test. Short absences are recorded but not counted: up to 3 seconds in another tab or window, 10 seconds out of full screen, and 15 seconds to load the page again.
+- The dashboard shows who is away now and how many warnings each student has. **Clear** removes the warnings. **Allow to continue** reopens a stopped test with the time it had left.
+- Only the last tab or computer that opened the test can answer.
+- Copying, printing and the right-click menu are blocked, and the student's name is faintly across the question.
+- The **Fair play** page lists every absence, students with nearby rolls who chose the same wrong answers, and tests that were finished too fast. These are reasons to look closer, not proof.
+
+A website cannot see a second phone, a book or whispering, and it cannot lock the computer. For a real lock, use Safe Exam Browser.
 
 ### PINs
 
