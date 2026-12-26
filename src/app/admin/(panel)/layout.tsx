@@ -11,6 +11,7 @@ const LINKS = [
   ["/admin/analysis", "Questions"],
   ["/admin/tests", "Tests"],
   ["/admin/students", "Students"],
+  ["/admin/account", "Password"],
 ] as const;
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {

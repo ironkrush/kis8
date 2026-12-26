@@ -20,7 +20,7 @@ Teacher pages are at `/admin`.
    insert into public.admins (user_id) values ('PASTE-USER-ID-HERE');
    ```
 
-A login that is not in the `admins` table has no access to anything.
+A login that is not in the `admins` table has no access to anything. To change your password, use the **Password** page in the teacher area.
 
 ### Before the first real test
 
@@ -45,14 +45,11 @@ Every push to the `main` branch on GitHub updates the live site. Do it when nobo
 
 Save it as `public/logo.png` and deploy again.
 
-## Going live
+## Practice and live mode
 
-The site starts as a practice version: `KIS8_ENV=test`, a banner on every page, and sample data.
+The site is live: `KIS8_ENV=live` in Vercel and in `.env.local`. In this mode the seed, browser and load tests refuse to run, so they cannot touch real marks.
 
-1. Remove the sample data: `npm run clear:sample`
-2. In Vercel, open **Settings > Environment Variables**, change `KIS8_ENV` to `live`, and redeploy. Change it in `.env.local` too.
-
-After that, the seed, browser and load tests refuse to run, so they cannot touch real marks.
+To test big changes, use a separate Supabase project with `KIS8_ENV=test`, which shows a "Practice version" banner on every page.
 
 ## For developers
 

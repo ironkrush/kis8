@@ -9,7 +9,8 @@ if (process.env.KIS8_ENV !== "test") throw new Error("Browser tests must never r
 const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, {
   auth: { persistSession: false },
 });
-const email = `e2e-${randomBytes(4).toString("hex")}@example.com`;
+// Typed without an ending, the way a short login is.
+const email = `e2e-${randomBytes(4).toString("hex")}@example`;
 const password = randomBytes(18).toString("base64url");
 const CHAPTER = 98;
 const ROLLS = [901, 902, 903];
@@ -60,7 +61,7 @@ const chooseOption = (page: Page, text: string) => page.getByRole("radio").filte
 test.describe.configure({ mode: "serial" });
 test.beforeAll(async ({ browser }) => {
   await cleanUp();
-  const { data, error } = await db.auth.admin.createUser({ email, password, email_confirm: true });
+  const { data, error } = await db.auth.admin.createUser({ email: `${email}.invalid`, password, email_confirm: true });
   if (error) throw error;
   adminId = data.user.id;
   admin = await (await browser.newContext({ viewport: { width: 1366, height: 768 } })).newPage();
@@ -308,4 +309,27 @@ test("marks, analysis, re-marking, release, exports and backup", async () => {
   const backup = (await (await admin.request.get("/api/admin/backup")).json()) as Record<string, object[]>;
   expect(backup.answers.length).toBeGreaterThanOrEqual(5);
   expect(JSON.stringify(backup)).not.toMatch(/pin_hash|\$2[aby]\$/);
+});
+
+test("the teacher can change the password, but only with the current one", async ({ browser }) => {
+  const next = randomBytes(18).toString("base64url");
+  await admin.goto("/admin/account");
+  const change = async (current: string) => {
+    await admin.getByLabel("Current password").fill(current);
+    await admin.getByLabel("New password", { exact: true }).fill(next);
+    await admin.getByLabel("New password again").fill(next);
+    await admin.getByRole("button", { name: "Change password" }).click();
+  };
+  await change("wrong-password");
+  await expect(admin.getByText("The current password is not correct.")).toBeVisible();
+  await change(password);
+  await expect(admin.getByText("Password changed.")).toBeVisible();
+  const page = await (await browser.newContext()).newPage();
+  await page.goto("/admin/login");
+  for (const [p, seen] of [[password, "Email or password is not correct."], [next, "Dashboard"]] as const) {
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Password").fill(p);
+    await page.getByRole("button", { name: "Log in" }).click();
+    await expect(page.getByText(seen).first()).toBeVisible();
+  }
 });

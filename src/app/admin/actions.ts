@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { authClient, isAdmin, requireAdmin } from "@/lib/admin";
+import { adminEmail } from "@/lib/admin-email";
 import { checkStudents, type StudentRow } from "@/lib/csv";
 import { generatePin } from "@/lib/pin";
 import { questionFileSchema, toQuestionRow } from "@/lib/question-file";
@@ -25,7 +26,7 @@ const done = (ok: string): Reply => {
 
 export async function adminLogin(_: Reply, form: FormData): Promise<Reply> {
   const input = z
-    .object({ email: z.email(), password: z.string().min(1).max(200) })
+    .object({ email: z.string().max(200).transform(adminEmail).pipe(z.email()), password: z.string().min(1).max(200) })
     .safeParse(Object.fromEntries(form));
   if (!input.success) return { error: "Enter your email and password." };
   const client = await authClient();
@@ -42,6 +43,23 @@ export async function adminLogin(_: Reply, form: FormData): Promise<Reply> {
 export async function adminLogout() {
   await (await authClient()).auth.signOut();
   redirect("/admin/login");
+}
+
+export async function changePassword(_: Reply, form: FormData): Promise<Reply> {
+  await requireAdmin();
+  const input = z
+    .object({ current: z.string().min(1).max(200), next: z.string().min(12).max(72), again: z.string() })
+    .safeParse(Object.fromEntries(form));
+  if (!input.success) return { error: "The new password needs 12 to 72 characters." };
+  if (input.data.next !== input.data.again) return { error: "The two new passwords are not the same." };
+  const client = await authClient();
+  const { data } = await client.auth.getUser();
+  const check = await client.auth.signInWithPassword({ email: data.user?.email ?? "", password: input.data.current });
+  if (check.error) return { error: "The current password is not correct." };
+  const { error } = await client.auth.updateUser({ password: input.data.next });
+  if (error) return { error: "That password was not accepted. Try a longer or different one." };
+  await client.auth.signOut({ scope: "others" });
+  return { ok: "Password changed. Other devices have been logged out." };
 }
 
 // ------------------------------------------------------------ students

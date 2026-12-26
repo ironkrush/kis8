@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { adminEmail } from "../src/lib/admin-email";
 import { checkStudents, csvCell, parseCsv, toCsv } from "../src/lib/csv";
 import { createToken, readToken } from "../src/lib/token";
 import { generatePin, isObviousPin } from "../src/lib/pin";
@@ -73,4 +74,10 @@ describe("student session token", () => {
     for (const t of [`${forged}.${mac}`, createToken("id", 1, "x".repeat(43)), "a.b", "a", "", undefined])
       expect(readToken(t, secret)).toBeNull();
   });
+});
+
+it("accepts a short teacher login and leaves real emails alone", () => {
+  expect(adminEmail(" Name@School ")).toBe("name@school.invalid");
+  expect(adminEmail("a@b.com")).toBe("a@b.com");
+  expect(adminEmail("name")).toBe("name");
 });
