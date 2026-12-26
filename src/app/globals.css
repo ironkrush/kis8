@@ -3,12 +3,85 @@
 @theme {
   --color-paper: #ffffff;
   --color-ink: #14284b;
-  --color-omr: #c8402f;
+  --color-soft: #51607c;
+  --color-line: #d5dae4;
+  --color-wash: #f5f7fa;
+  --color-omr: #c23a2b;
+  --color-omr-wash: #fdf1ef;
   --font-sans: system-ui, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, Consolas, monospace;
 }
 
-body {
-  background: var(--color-paper);
-  color: var(--color-ink);
+@layer base {
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-size: 1.0625rem;
+    line-height: 1.5;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+  button,
+  summary {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center rounded-md border-2 border-ink px-4 py-2 font-semibold;
+  }
+  .btn:hover:not(:disabled) {
+    @apply bg-wash;
+  }
+  .btn-main {
+    @apply bg-ink text-white;
+  }
+  .btn-main:hover:not(:disabled) {
+    @apply bg-soft;
+  }
+  .field {
+    @apply min-h-11 rounded-md border-2 border-line bg-white px-3 py-2;
+  }
+  .field:focus {
+    @apply border-ink;
+  }
+  .link {
+    @apply inline-flex min-h-11 items-center font-semibold underline underline-offset-4;
+  }
+  .alert {
+    @apply rounded-md border-l-4 border-omr bg-omr-wash px-4 py-3;
+  }
+  /* The OMR answer bubble: an empty coral ring that fills with ink when chosen. */
+  .bubble {
+    @apply inline-flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-omr bg-white font-semibold text-omr;
+  }
+  .bubble-on {
+    @apply border-ink bg-ink text-white;
+  }
+  .code {
+    @apply overflow-x-auto whitespace-pre rounded-md border border-line bg-wash p-3 font-mono text-base;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bubble {
+    transition: background-color 120ms;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
 }

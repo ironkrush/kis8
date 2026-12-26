@@ -2,39 +2,15 @@
 
 Chapter tests for Class 8 Computer & AI at Kameshwar International School, Gandhinagar.
 
-Built with Next.js, Supabase and Tailwind CSS. **Status: Phase 1 of 5 (foundation).** Student login, tests and the admin area come next.
+Students log in with section, roll number and a 4-digit PIN, and take 15-minute tests. The teacher watches live, sees marks, and exports them. Built with Next.js, Supabase and Tailwind CSS, and hosted on Vercel.
 
-> **This repository is public.** Never commit question files, student lists, PINs or `.env` files. Question files contain the correct answers. `.gitignore` blocks `questions/`, `chapter-*.json`, `extra/` and `.env*`.
+> **This repository is public.** Never commit question files, student lists, PINs or `.env` files. Question files contain the correct answers. `.gitignore` blocks `questions/`, `chapter-*.json`, `extra/` and `.env*`, but it cannot recognise a student list.
 
-## Two Supabase projects
+## For the teacher
 
-| Project | Used for |
-|---|---|
-| `kis8-test` | Development, sample data and load tests |
-| `kis8` | Real students and marks only |
+Teacher pages are at `/admin`.
 
-## Set up a project
-
-You need Node.js 22 and a Supabase account.
-
-1. Install the packages: `npm install`
-2. Log in: `npx supabase login`
-3. In the Supabase dashboard, create the project in the Mumbai region. Save the database password somewhere safe.
-4. Connect this folder to it: `npx supabase link --project-ref YOUR_PROJECT_REF`
-5. Create the tables and security rules: `npx supabase db push`
-6. Turn off public sign-up: `npx supabase config push`. Read the changes it shows, then accept.
-7. Copy `.env.example` to `.env.local` and fill it in. The URL and keys are in the dashboard under **Project Settings > API Keys**.
-8. Make the two secrets by running this twice, once for `STUDENT_SESSION_SECRET` and once for `CRON_SECRET`:
-   ```
-   node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
-   ```
-9. Check that the public key is locked out: `npm run check:public-key`. Every line should say `blocked`.
-10. On `kis8-test` only, add the sample data: `npm run seed:test`. The PINs are saved in `seed-pins.local.txt`.
-11. Start the site: `npm run dev`, then open http://localhost:3000
-
-## Create the admin account
-
-Do this in each project.
+### Create your admin account (once)
 
 1. In the Supabase dashboard, open **Authentication > Users** and choose **Add user > Create new user**.
 2. Enter your email and a strong password of 12 or more characters. Tick **Auto Confirm User**.
@@ -46,17 +22,65 @@ Do this in each project.
 
 A login that is not in the `admins` table has no access to anything.
 
-## Commands
+### Before the first real test
+
+1. **Students > Import a class list.** Use a CSV with the columns `section,roll_no,name`. Print the PIN slips at once, because the PINs are shown only once.
+2. **Tests > Import questions.** Choose a chapter file. Tests arrive as drafts.
+3. Open the test, check the questions, choose **Publish**, then open it for a section.
+4. When everyone in the section has finished, choose **Release answers**. After that, nobody in that section can start the test again.
+
+### Every week
+
+Choose **Download full backup** on the dashboard. The free Supabase plan does not make backups that you can restore.
+
+### If the site stops working after a holiday
+
+The free Supabase plan pauses a project after about a week without activity. A daily job keeps it awake, but if it does pause, open the project in the Supabase dashboard, choose **Restore project**, and wait a few minutes. No data is lost.
+
+### Add the school logo
+
+Save it as `public/logo.png` and deploy again.
+
+## Going live
+
+The site starts as a practice version: `KIS8_ENV=test`, a banner on every page, and sample data.
+
+1. Remove the sample data: `npm run clear:sample`
+2. In Vercel, open **Settings > Environment Variables**, change `KIS8_ENV` to `live`, and redeploy. Change it in `.env.local` too.
+
+After that, the seed, browser and load tests refuse to run, so they cannot touch real marks.
+
+## For developers
+
+You need Node.js 22.
+
+1. `npm install`
+2. Copy `.env.example` to `.env.local` and fill it in. The URL and keys are in the Supabase dashboard under **Project Settings > API Keys**. Make each of the two secrets with:
+   ```
+   node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+   ```
+3. `npm run dev`, then open http://localhost:3000
+
+To set up a new Supabase project:
+
+```
+npx supabase login
+npx supabase link --project-ref YOUR_PROJECT_REF
+npx supabase db push --remote
+npx supabase config push --remote
+npm run check:public-key
+```
+
+`config push` turns off public sign-up. Every line of the last command should say `blocked`.
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Runs the site on this computer |
-| `npm test` | Runs the tests. The database tests use a small PostgreSQL inside the test, not Supabase |
-| `npm run typecheck` and `npm run lint` | Check the code |
-| `npm run build` | Makes the production build |
+| `npm test` | Logic and database tests, on a small PostgreSQL inside the test |
+| `npm run build`, then `npm run test:e2e` | Browser tests in Microsoft Edge. Needs `KIS8_ENV=test` |
+| `npm run load-test -- https://site` | 40 students take a test together. Needs `KIS8_ENV=test` |
+| `npm run typecheck`, `npm run lint` | Check the code |
 | `npm run check:public-key` | Proves the public key cannot read or write any table |
-| `npm run seed:test` | Adds 6 invented students and a sample test. Refuses to run unless `KIS8_ENV=test` |
+| `npm run seed:test` | Adds 6 invented students and a sample test. Needs `KIS8_ENV=test` |
+| `npm run clear:sample` | Removes that sample data |
 
-## If Supabase pauses the project
-
-The free plan pauses a project after about a week without activity. Open the project in the Supabase dashboard and choose **Restore project**, then wait a few minutes. A daily job that prevents this comes in a later phase.
+Database changes go in `supabase/migrations`. Students' browsers never talk to the database: every student request goes through server code that takes the student from the signed cookie.

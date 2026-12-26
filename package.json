@@ -10,9 +10,13 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "seed:test": "node --env-file=.env.local --experimental-strip-types scripts/seed-test.ts",
-    "check:public-key": "node --env-file=.env.local --experimental-strip-types scripts/check-public-key.ts"
+    "check:public-key": "node --env-file=.env.local --experimental-strip-types scripts/check-public-key.ts",
+    "test:e2e": "playwright test",
+    "load-test": "node --env-file=.env.local --experimental-strip-types scripts/load-test.ts",
+    "clear:sample": "node --env-file=.env.local --experimental-strip-types scripts/clear-sample.ts"
   },
   "dependencies": {
+    "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.121.0",
     "bcryptjs": "^3.0.3",
     "next": "16.5.3",
@@ -23,6 +27,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^22.20.8",
     "@types/react": "^19",
@@ -33,5 +38,8 @@
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": "22.x"
   }
 }

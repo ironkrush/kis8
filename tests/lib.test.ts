@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { checkStudents, csvCell, parseCsv, toCsv } from "../src/lib/csv";
+import { createToken, readToken } from "../src/lib/token";
 import { generatePin, isObviousPin } from "../src/lib/pin";
 import { questionFileSchema, toQuestionRow } from "../src/lib/question-file";
 
@@ -34,5 +36,41 @@ describe("question file", () => {
     const b = sample();
     b.tests[0].questions[2].answer = "C"; // true/false has only A and B
     expect(questionFileSchema.safeParse(b).success).toBe(false);
+  });
+});
+
+describe("CSV", () => {
+  it("reads quotes, commas, Windows line ends and Excel's marker", () => {
+    expect(parseCsv('\uFEFFa,b\r\n"x, ""y""",2\r\n\r\n')).toEqual([["a", "b"], ['x, "y"', "2"]]);
+  });
+  it.each(["=1+1", "+1", "-1", "@SUM(A1)", " =1"])("stops %s running as a formula", (v) => {
+    expect(csvCell(v)).toBe(`'${v}`);
+  });
+  it("leaves numbers alone and survives a round trip", () => {
+    expect(csvCell(-1)).toBe("-1");
+    expect(parseCsv(toCsv([["A, B", 3]]))).toEqual([["A, B", "3"]]);
+  });
+  it("accepts a good class list and reports each bad row", () => {
+    const head = "section,roll_no,name\n";
+    expect(checkStudents(head + "a,1,Asha\n8-B,2,Dev", new Set())).toEqual({
+      errors: [], students: [{ section: "A", roll_no: 1, name: "Asha" }, { section: "B", roll_no: 2, name: "Dev" }] });
+    const bad = checkStudents(head + "D,1,X\nA,0,X\nA,5,\nA,6,X\nA,6,Y\nA,7,Z", new Set(["A-7"]));
+    expect(bad.errors.map((e) => e.row)).toEqual([2, 3, 4, 6, 7]);
+    expect(checkStudents("name,roll\nX,1", new Set()).errors).toHaveLength(1);
+  });
+});
+
+describe("student session token", () => {
+  const secret = "s".repeat(43);
+  it("works for 60 minutes and no longer", () => {
+    const t = createToken("id", 1, secret, 0);
+    expect(readToken(t, secret, 59 * 60_000)).toMatchObject({ sid: "id", ver: 1 });
+    expect(readToken(t, secret, 60 * 60_000)).toBeNull();
+  });
+  it("refuses changed, badly signed or broken tokens", () => {
+    const [, mac] = createToken("id", 1, secret).split(".");
+    const forged = Buffer.from(JSON.stringify({ sid: "other", ver: 1, exp: Date.now() + 1e6 })).toString("base64url");
+    for (const t of [`${forged}.${mac}`, createToken("id", 1, "x".repeat(43)), "a.b", "a", "", undefined])
+      expect(readToken(t, secret)).toBeNull();
   });
 });

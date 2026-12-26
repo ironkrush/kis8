@@ -1,0 +1,311 @@
+import { randomBytes } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { type Browser, expect, type Page, test } from "@playwright/test";
+import { createClient } from "@supabase/supabase-js";
+
+process.loadEnvFile(".env.local");
+if (process.env.KIS8_ENV !== "test") throw new Error("Browser tests must never run on the live database.");
+
+const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, {
+  auth: { persistSession: false },
+});
+const email = `e2e-${randomBytes(4).toString("hex")}@example.com`;
+const password = randomBytes(18).toString("base64url");
+const CHAPTER = 98;
+const ROLLS = [901, 902, 903];
+const pins: Record<string, string> = {};
+let adminId = "";
+let testId = "";
+let admin: Page;
+let asha: Page;
+let attemptUrl = "";
+mkdirSync("test-results/shots", { recursive: true });
+const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/shots/${name}.png`, fullPage: true });
+
+const options = ["<table>", "<tr>", "<td>", "<li>"];
+const file = {
+  chapter: { number: CHAPTER, title: "Browser test chapter" },
+  tests: [
+    {
+      number: 1, title: "Browser test", level: "easy", duration_minutes: 15,
+      questions: [
+        { type: "true_false", prompt: "TF question", code: null, options: ["True", "False"], answer: "A", explanation: "ZZSECRET", source_page: null },
+        ...[1, 2, 3].map((n) => ({ type: "mcq", prompt: `Which tag starts a table? (${n})`, code: "<table>\n  <tr></tr>\n</table>", options, answer: "A", explanation: "ZZSECRET", source_page: null })),
+      ],
+    },
+  ],
+};
+
+async function cleanUp() {
+  const { data: chapter } = await db.from("chapters").select("id").eq("number", CHAPTER).maybeSingle();
+  const { data: tests } = await db.from("tests").select("id").eq("chapter_id", chapter?.id ?? "00000000-0000-0000-0000-000000000000");
+  for (const t of tests ?? []) {
+    await db.from("attempts").delete().eq("test_id", t.id);
+    await db.from("tests").delete().eq("id", t.id);
+  }
+  await db.from("chapters").delete().eq("number", CHAPTER);
+  await db.from("students").delete().in("roll_no", ROLLS);
+}
+async function login(browser: Browser, roll: number, pin: string, viewport = { width: 1366, height: 768 }) {
+  const page = await (await browser.newContext({ viewport })).newPage();
+  await page.goto("/");
+  await page.getByText("8-B", { exact: true }).click();
+  await page.getByLabel("Roll number").fill(String(roll));
+  await page.getByLabel("PIN").fill(pin);
+  await page.getByRole("button", { name: "Start" }).click();
+  return page;
+}
+const chooseOption = (page: Page, text: string) => page.getByRole("radio").filter({ hasText: text }).click();
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(async ({ browser }) => {
+  await cleanUp();
+  const { data, error } = await db.auth.admin.createUser({ email, password, email_confirm: true });
+  if (error) throw error;
+  adminId = data.user.id;
+  admin = await (await browser.newContext({ viewport: { width: 1366, height: 768 } })).newPage();
+  admin.on("dialog", (d) => d.accept());
+});
+test.afterAll(async () => {
+  await cleanUp();
+  if (adminId) await db.auth.admin.deleteUser(adminId);
+});
+
+test("only a listed admin can enter the teacher pages", async ({ request }) => {
+  await admin.goto("/admin/students");
+  await expect(admin).toHaveURL(/\/admin\/login/);
+  for (const path of ["dashboard", "marks", "backup"]) expect((await request.get(`/api/admin/${path}`)).status()).toBe(401);
+  expect((await request.get("/api/cron/daily")).status()).toBe(401);
+  await admin.getByLabel("Email").fill(email);
+  await admin.getByLabel("Password").fill(password);
+  await admin.getByRole("button", { name: "Log in" }).click();
+  await expect(admin.getByText("This account is not an admin")).toBeVisible();
+  await db.from("admins").insert({ user_id: adminId });
+  await admin.getByLabel("Email").fill(email);
+  await admin.getByLabel("Password").fill(password);
+  await admin.getByRole("button", { name: "Log in" }).click();
+  await expect(admin.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+});
+
+test("a class list is checked, imported, and gives PIN slips once", async () => {
+  await admin.goto("/admin/students?section=B");
+  await admin.getByText("Import a class list").click();
+  const upload = (rows: string) =>
+    admin.getByLabel("Student list, CSV file").setInputFiles({ name: "c.csv", mimeType: "text/csv", buffer: Buffer.from(`section,roll_no,name\n${rows}`) });
+  await upload("B,901,Asha Test\nZ,902,Bad");
+  await expect(admin.getByText("Row 3: Section must be A, B or C")).toBeVisible();
+  await upload(ROLLS.map((r, i) => `B,${r},${["Asha Test", "Bhavin Test", "=Charu Test"][i]}`).join("\n"));
+  await admin.getByRole("button", { name: "Add 3 students" }).click();
+  await expect(admin.getByRole("heading", { name: "PIN slips" })).toBeVisible();
+  for (const roll of ROLLS)
+    pins[roll] = await admin.locator("li").filter({ hasText: `roll number ${roll}` }).locator(".font-mono").innerText();
+  expect(Object.values(pins).every((p) => /^\d{4}$/.test(p))).toBe(true);
+  await shot(admin, "slips");
+  await admin.getByRole("button", { name: "Done" }).click();
+  await expect(admin.getByText("Asha Test")).toBeVisible();
+  expect(await admin.content()).not.toContain(pins[901]);
+});
+
+test("questions are imported as a draft, published and opened", async ({ browser }) => {
+  await admin.goto("/admin/tests/import");
+  const upload = (body: object) =>
+    admin.getByLabel("Question file, JSON").setInputFiles({ name: "q.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(body)) });
+  const broken = structuredClone(file);
+  broken.tests[0].questions[1].options = ["<table>"];
+  await upload(broken);
+  await expect(admin.getByText("Test 1 in the file, question 2, options: Needs exactly 4 options")).toBeVisible();
+  await upload(file);
+  await admin.getByRole("button", { name: "Import as drafts" }).click();
+  await expect(admin.getByText("1 test imported as drafts.")).toBeVisible();
+  testId = (await db.from("tests").select("id, chapters!inner(number)").eq("chapters.number", CHAPTER).single()).data!.id;
+
+  const student = await login(browser, 902, pins[902]);
+  await expect(student).toHaveURL(/\/home/);
+  await expect(student.getByText("Browser test chapter")).toHaveCount(0);
+
+  await admin.goto(`/admin/tests/${testId}`);
+  await admin.getByRole("button", { name: "Publish" }).click();
+  await expect(admin.getByRole("button", { name: "Move to draft" })).toBeVisible();
+
+  // Published but closed: the server refuses even when the start page is opened directly.
+  await student.goto(`/test/${testId}`);
+  await student.getByRole("button", { name: "Start the test" }).click();
+  await expect(student.getByText("This test is not open for your section")).toBeVisible();
+  await student.context().close();
+
+  const row = admin.locator("li").filter({ hasText: "8-B" });
+  await row.getByRole("button", { name: /^Closed/ }).click();
+  await expect(row.getByRole("button", { name: /^Open/ })).toBeVisible();
+  await admin.getByRole("button", { name: "Show answers" }).click();
+  await shot(admin, "test-controls");
+});
+
+test("a student takes the test: no leaks, saves, survives refresh and lost network", async ({ browser }) => {
+  await admin.goto("/admin?section=B");
+  await expect(admin.getByText("Taking a test now (0)")).toBeVisible();
+
+  asha = await login(browser, 901, pins[901], { width: 360, height: 740 });
+  const bodies: string[] = [];
+  asha.on("response", async (r) => bodies.push(await r.text().catch(() => "")));
+  await expect(asha.getByText("Hi, Asha Test")).toBeVisible();
+  await shot(asha, "home-phone");
+  await asha.goto(`/test/${testId}`);
+  await shot(asha, "rules-phone");
+  await asha.getByRole("button", { name: "Start the test" }).dblclick();
+  await expect(asha.getByText("Question 1 of 4").first()).toBeVisible();
+  attemptUrl = asha.url();
+  await expect(asha.getByText("Log out")).toHaveCount(0);
+  await expect(admin.getByText("Taking a test now (1)")).toBeVisible(); // no refresh on the dashboard
+
+  // <table> is shown as text, not as a table.
+  for (let i = 0; i < 4 && !(await asha.getByRole("radio").filter({ hasText: "<table>" }).count()); i++) await asha.keyboard.press("ArrowRight");
+  await expect(asha.getByRole("radio").filter({ hasText: "<table>" })).toBeVisible();
+  expect(await asha.locator("table").count()).toBe(0);
+  await shot(asha, "test-phone");
+  expect(await asha.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+
+  // Lost network: kept, retried, saved.
+  await asha.context().setOffline(true);
+  await chooseOption(asha, "<table>");
+  await expect(asha.getByText("Not saved yet, retrying")).toBeVisible();
+  await asha.context().setOffline(false);
+  await expect(asha.getByText("Saved", { exact: true })).toBeVisible();
+
+  await asha.getByRole("button", { name: "Mark for review" }).click();
+  await expect(asha.getByRole("button", { name: /marked for review/ })).toBeVisible();
+
+  // Refresh: same attempt, same answer, clock still running down.
+  await db.from("attempts").update({ deadline_at: new Date(Date.now() + 5 * 60_000 + 4000).toISOString() }).eq("id", attemptUrl.split("/").pop());
+  await asha.reload();
+  await expect(asha.getByRole("button", { name: /, answered, marked/ })).toBeVisible();
+  await expect(asha.getByTestId("clock")).toHaveText(/^0[45]:/);
+  await expect(asha.getByRole("status").filter({ hasText: "5 minutes left" })).toBeVisible();
+
+  // Keyboard: letters choose, arrows move.
+  await asha.setViewportSize({ width: 1366, height: 768 });
+  for (let i = 0; i < 4; i++) await asha.keyboard.press("ArrowLeft");
+  for (let i = 0; i < 4; i++) {
+    if (await asha.getByRole("radio").filter({ hasText: "<table>" }).count()) await chooseOption(asha, "<table>");
+    else await asha.keyboard.press("b"); // False, which is wrong
+    if (i < 3) await asha.keyboard.press("ArrowRight");
+  }
+  await expect(asha.getByRole("button", { name: /not answered/ })).toHaveCount(0);
+  await expect(asha.getByText("Saved", { exact: true })).toBeVisible();
+  await shot(asha, "test-lab");
+
+  // Nothing sent to the browser held an answer, before or during the test.
+  const all = bodies.join("\n") + (await asha.content());
+  expect(all).toContain("Which tag starts a table?");
+  expect(all).not.toMatch(/ZZSECRET|correct_option|is_correct|explanation"/);
+});
+
+test("another student cannot open, save or submit that attempt", async ({ browser }) => {
+  const bhavin = await login(browser, 902, pins[902]);
+  await expect(bhavin).toHaveURL(/\/home/);
+  for (const path of [attemptUrl, `${attemptUrl}/result`]) {
+    await bhavin.goto(path);
+    await expect(bhavin.getByText("This page does not exist")).toBeVisible();
+  }
+  const api = `/api/attempts/${attemptUrl.split("/").pop()}`;
+  const send = (path: string, data: object, origin = "http://localhost:3123") =>
+    bhavin.request.post(path, { data, headers: { origin } }).then((r) => r.status());
+  expect(await bhavin.request.get(api).then((r) => r.status())).toBe(404);
+  expect(await send(`${api}/submit`, { answers: [], auto: false })).toBe(404);
+  expect(await send(`${api}/submit`, { answers: [], auto: false }, "https://evil.example")).toBe(403);
+  await bhavin.context().close();
+});
+
+test("submitting asks first, gives one result, and hides answers until release", async () => {
+  await asha.getByRole("button", { name: "Submit test" }).click();
+  await expect(asha.getByText("You have answered every question.")).toBeVisible();
+  await asha.getByRole("button", { name: "Yes, submit" }).dblclick();
+  await expect(asha.getByTestId("score")).toHaveText("3 / 4");
+  await expect(asha.getByText("after your teacher releases them")).toBeVisible();
+  expect(await asha.content()).not.toContain("ZZSECRET");
+  await expect(admin.getByRole("link", { name: /Asha Test/ })).toBeVisible(); // live again
+  await shot(admin, "dashboard");
+  await asha.goBack().catch(() => {});
+  await asha.goto(attemptUrl);
+  await expect(asha).toHaveURL(/\/result$/);
+  const { count } = await db.from("attempts").select("id", { count: "exact", head: true }).eq("test_id", testId);
+  expect(count).toBe(1);
+});
+
+test("the test submits by itself when time is up", async ({ browser }) => {
+  const bhavin = await login(browser, 902, pins[902]);
+  await expect(bhavin).toHaveURL(/\/home/);
+  await bhavin.goto(`/test/${testId}`);
+  await bhavin.getByRole("button", { name: "Start the test" }).click();
+  await expect(bhavin.getByText("Question 1 of 4").first()).toBeVisible();
+  await bhavin.keyboard.press("a");
+  await expect(bhavin.getByText("Saved", { exact: true })).toBeVisible();
+  await db.from("attempts").update({ deadline_at: new Date(Date.now() + 4000).toISOString() }).eq("id", bhavin.url().split("/").pop());
+  await bhavin.reload();
+  await expect(bhavin.getByText("Time was up")).toBeVisible({ timeout: 20_000 });
+  await bhavin.context().close();
+});
+
+test("five wrong PINs lock the login, also in parallel, and the teacher can unlock", async ({ browser }) => {
+  const wrong = pins[903] === "5938" ? "5939" : "5938";
+  const pages = await Promise.all(Array.from({ length: 8 }, () => login(browser, 903, wrong)));
+  const texts = await Promise.all(pages.map((p) => p.locator(".alert").innerText()));
+  expect(texts.filter((t) => t.includes("is not correct"))).toHaveLength(5);
+  expect(texts.filter((t) => t.includes("Too many wrong tries"))).toHaveLength(3);
+  await Promise.all(pages.map((p) => p.context().close()));
+
+  const unknown = await login(browser, 999, "5938");
+  await expect(unknown.getByText("Roll number or PIN is not correct.")).toBeVisible();
+  await unknown.context().close();
+
+  await admin.goto("/admin/students?section=B");
+  await shot(admin, "students");
+  await admin.getByRole("button", { name: "Unlock" }).click();
+  await expect(admin.getByText("(locked)")).toHaveCount(0);
+  const charu = await login(browser, 903, pins[903]);
+  await expect(charu).toHaveURL(/\/home/);
+
+  // A new PIN ends the old session.
+  await admin.locator("li").filter({ hasText: "Charu Test" }).getByRole("button", { name: "Reset PIN" }).click();
+  await expect(admin.getByRole("heading", { name: "PIN slips" })).toBeVisible();
+  await charu.reload();
+  await expect(charu.getByText("Your section")).toBeVisible();
+  await charu.context().close();
+});
+
+test("marks, analysis, re-marking, release, exports and backup", async () => {
+  const { data: chapter } = await db.from("chapters").select("id").eq("number", CHAPTER).single();
+  await admin.goto(`/admin/marks?section=B&chapter=${chapter!.id}`);
+  const row = admin.getByRole("row").filter({ hasText: "Asha Test" });
+  await expect(row.getByRole("cell").nth(2)).toHaveText("3");
+  await expect(admin.getByRole("row").filter({ hasText: "Charu Test" }).getByLabel("Not attempted")).toBeVisible();
+  await shot(admin, "marks");
+  const csv = await (await admin.request.get(`/api/admin/marks?section=B&chapter=${chapter!.id}`)).text();
+  expect(csv).toContain("8-B,901,Asha Test,3");
+  expect(csv).toContain("8-B,903,'=Charu Test,Not attempted");
+
+  await admin.goto(`/admin/analysis?section=B&test=${testId}`);
+  await expect(admin.getByText("2 attempts")).toBeVisible();
+  await shot(admin, "analysis");
+
+  // Change the true/false answer to False: Asha chose False, so 3 becomes 4.
+  await admin.goto(`/admin/tests/${testId}`);
+  await admin.getByRole("button", { name: "Show answers" }).click();
+  const tf = admin.locator("li").filter({ hasText: "TF question" });
+  await tf.getByLabel("Correct answer").selectOption("b");
+  await tf.getByRole("button", { name: "Change and re-mark" }).click();
+  await expect
+    .poll(async () => (await db.from("attempts").select("score").eq("id", attemptUrl.split("/").pop()).single()).data?.score)
+    .toBe(4);
+
+  await admin.locator("li").filter({ hasText: "8-B" }).getByRole("button", { name: "Release answers" }).click();
+  await expect(admin.getByRole("button", { name: /^Answers released/ })).toBeVisible();
+  await asha.reload();
+  await expect(asha.getByTestId("score")).toHaveText("4 / 4");
+  await expect(asha.getByText("ZZSECRET").first()).toBeVisible();
+  await shot(asha, "result-released");
+
+  await admin.goto(admin.url());
+  const backup = (await (await admin.request.get("/api/admin/backup")).json()) as Record<string, object[]>;
+  expect(backup.answers.length).toBeGreaterThanOrEqual(5);
+  expect(JSON.stringify(backup)).not.toMatch(/pin_hash|\$2[aby]\$/);
+});

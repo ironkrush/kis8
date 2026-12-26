@@ -1,7 +1,7 @@
 // Runs the real migration files on a PostgreSQL inside this process.
-import { readdirSync, readFileSync } from "node:fs";
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
+import { newDatabase } from "./new-database";
 
 const tables = ["admins", "students", "chapters", "tests", "questions", "test_access", "attempt_grants", "attempts", "answers"];
 const adminId = "00000000-0000-0000-0000-00000000000a";
@@ -24,22 +24,7 @@ async function as(role: string, sql: string, uid = "") {
 const one = async (sql: string) => ((await db.query<{ id: string }>(sql)).rows[0].id);
 
 beforeAll(async () => {
-  db = new PGlite();
-  // Stand-ins for what Supabase provides, with its widest default grants (the worst case).
-  await db.exec(`
-    create role anon; create role authenticated; create role service_role bypassrls;
-    create schema auth; create table auth.users (id uuid primary key);
-    grant usage on schema auth to anon, authenticated, service_role;
-    create function auth.uid() returns uuid language sql stable as
-      $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
-    grant usage on schema public to anon, authenticated, service_role;
-    alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-    alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
-    create publication supabase_realtime;
-  `);
-  for (const f of readdirSync("supabase/migrations").sort())
-    await db.exec(readFileSync(`supabase/migrations/${f}`, "utf8"));
-
+  db = await newDatabase();
   await db.exec(`insert into auth.users values ('${adminId}'), ('${strangerId}'); insert into admins values ('${adminId}')`);
   const student = await one(`insert into students (name, section, roll_no, pin_hash) values ('S', 'A', 1, '${hash}') returning id`);
   const chapter = await one(`insert into chapters (number, title) values (5, 'C') returning id`);
@@ -90,6 +75,13 @@ describe("access", () => {
     await expect(as("authenticated", "select public.later()", adminId)).rejects.toThrow(/permission denied/);
     expect(await as("service_role", "select public.later()")).toHaveLength(1);
     await db.exec("drop function public.later()");
+  });
+
+  it("does not let browser roles run any KIS8 function", async () => {
+    const { rows } = await db.query<{ proname: string }>(`select proname from pg_proc
+      where pronamespace = 'public'::regnamespace
+        and (has_function_privilege('anon', oid, 'execute') or has_function_privilege('authenticated', oid, 'execute'))`);
+    expect(rows).toEqual([]);
   });
 
   it("publishes only attempts for live updates", async () => {
