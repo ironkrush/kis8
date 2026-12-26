@@ -54,3 +54,4 @@ next-env.d.ts
 # real question files contain the answers, and this repo is public
 /questions
 chapter-*.json
+*.local.*

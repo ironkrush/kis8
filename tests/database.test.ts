@@ -3,7 +3,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { newDatabase } from "./new-database";
 
-const tables = ["admins", "students", "chapters", "tests", "questions", "test_access", "attempt_grants", "attempts", "answers"];
+const tables = ["admins", "students", "chapters", "tests", "questions", "test_access", "attempt_grants", "attempts", "answers", "student_pins"];
 const adminId = "00000000-0000-0000-0000-00000000000a";
 const strangerId = "00000000-0000-0000-0000-00000000000b";
 const hash = "$2b$10$notarealhashjustfortests";
@@ -35,7 +35,8 @@ beforeAll(async () => {
     values ('${student}', '${test}', 1, now() + interval '15 minutes', '[]', '{}') returning id`);
   await db.exec(`insert into answers (attempt_id, question_id, selected_option_id) values ('${attempt}', '${question}', 'a');
     insert into test_access (test_id, section) values ('${test}', 'A');
-    insert into attempt_grants (student_id, test_id) values ('${student}', '${test}')`);
+    insert into attempt_grants (student_id, test_id) values ('${student}', '${test}');
+    insert into student_pins (student_id, pin_cipher) values ('${student}', 'v1.x')`);
   ids = { student, test, question, attempt };
 });
 
@@ -63,6 +64,8 @@ describe("access", () => {
 
   it("never lets the browser read PIN hashes, even for an admin", async () => {
     await expect(as("authenticated", "select pin_hash from students", adminId)).rejects.toThrow(/permission denied/);
+    await expect(as("authenticated", "select pin_cipher from student_pins", adminId)).rejects.toThrow(/permission denied/);
+    expect(await as("authenticated", "select student_id, updated_at from student_pins", adminId)).toHaveLength(1);
   });
 
   it("lets the server key read and write", async () => {
@@ -84,9 +87,9 @@ describe("access", () => {
     expect(rows).toEqual([]);
   });
 
-  it("publishes only attempts for live updates", async () => {
-    const { rows } = await db.query("select tablename from pg_publication_tables where pubname = 'supabase_realtime'");
-    expect(rows).toEqual([{ tablename: "attempts" }]);
+  it("publishes only attempts and PIN changes for live updates", async () => {
+    const { rows } = await db.query("select tablename from pg_publication_tables where pubname = 'supabase_realtime' order by 1");
+    expect(rows).toEqual([{ tablename: "attempts" }, { tablename: "student_pins" }]);
   });
 });
 

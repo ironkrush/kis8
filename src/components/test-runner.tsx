@@ -1,4 +1,5 @@
 "use client";
+import { ArrowLeft, ArrowRight, Clock3, CloudCheck, Flag, Send } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { AttemptView } from "@/lib/types";
@@ -221,22 +222,30 @@ function Runner({ view }: { view: AttemptView }) {
   }, [choose, go, index, question]);
 
   const unanswered = questions.filter((q) => !answers[q.id]).length;
+  const answered = questions.length - unanswered;
   const low = remaining <= 60_000;
 
   return (
-    <div className="mx-auto max-w-5xl px-4 pb-10">
-      <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line bg-paper py-2">
+    <>
+      <header className="hero sticky top-0 z-10 shadow-card">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2">
         <div>
-          <p className="text-sm text-soft">Chapter {view.chapter_number}</p>
-          <h1 className="font-semibold">{view.title}</h1>
+          <p className="text-sm text-white/85">Chapter {view.chapter_number}</p>
+          <h1 className="text-lg leading-tight font-extrabold">{view.title}</h1>
         </div>
         <p
-          className={`rounded-md border-2 px-3 py-1 font-mono text-xl font-bold ${low ? "border-omr bg-omr text-white" : "border-ink"}`}
+          className={`flex items-center gap-2 rounded-full px-4 py-1.5 text-xl font-extrabold tabular-nums ${low ? "bg-coral text-white ring-2 ring-white" : "bg-white text-ink"}`}
         >
+          <Clock3 aria-hidden className="size-5" />
           <span className="sr-only">Time left </span>
           <span data-testid="clock">{clock(remaining)}</span>
         </p>
+        </div>
+        <div aria-hidden className="h-1.5 bg-white/20">
+          <div className="h-full rounded-r-full bg-sun" style={{ width: `${(100 * answered) / questions.length}%` }} />
+        </div>
       </header>
+      <div className="mx-auto max-w-6xl px-4 pb-10">
 
       <p role="status" className={notice ? "alert mt-3" : "sr-only"}>
         {notice}
@@ -252,22 +261,23 @@ function Runner({ view }: { view: AttemptView }) {
         </p>
       )}
 
-      <div className="mt-4 grid gap-8 lg:grid-cols-[1fr_17rem]">
-        <section aria-label={`Question ${index + 1} of ${questions.length}`}>
+      <div className="mt-5 grid items-start gap-5 lg:grid-cols-[1fr_19rem]">
+        <section className="card p-4 sm:p-7" aria-label={`Question ${index + 1} of ${questions.length}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-semibold text-omr">
+            <p className="font-bold text-brand">
               Question {index + 1} of {questions.length}
             </p>
-            <p role="status" className={saveState === "retrying" ? "font-semibold text-omr" : "text-soft"}>
+            <p role="status" className={`flex items-center gap-1.5 text-sm font-bold ${saveState === "retrying" ? "text-coral" : "text-soft"}`}>
+              {saveState === "saved" && <CloudCheck aria-hidden className="size-4 text-leaf" />}
               {saveState === "retrying" ? "Not saved yet, retrying" : saveState === "saving" ? "Saving..." : saveState === "saved" ? "Saved" : ""}
             </p>
           </div>
-          <h2 id="prompt" className="mt-2 whitespace-pre-line text-xl font-medium">
+          <h2 id="prompt" className="mt-3 text-xl leading-snug font-extrabold whitespace-pre-line sm:text-2xl">
             {question.prompt}
           </h2>
-          {question.code && <pre className="code mt-3">{question.code}</pre>}
+          {question.code && <pre className="code mt-4">{question.code}</pre>}
 
-          <div role="radiogroup" aria-labelledby="prompt" className="mt-4 space-y-2">
+          <div role="radiogroup" aria-labelledby="prompt" className="mt-5 space-y-3">
             {question.options.map((o, i) => {
               const on = answers[question.id] === o.id;
               return (
@@ -277,7 +287,7 @@ function Runner({ view }: { view: AttemptView }) {
                   role="radio"
                   aria-checked={on}
                   onClick={() => choose(o.id)}
-                  className={`flex min-h-14 w-full items-center gap-4 rounded-md border-2 px-3 py-2 text-left ${on ? "border-ink bg-wash" : "border-line hover:border-soft"}`}
+                  className={`flex min-h-14 w-full items-center gap-4 rounded-2xl border-2 px-3 py-2.5 text-left ${on ? "border-violet bg-violet-wash font-bold" : "border-line hover:border-[#b9a9dc] hover:bg-page"}`}
                 >
                   <span className={`bubble ${on ? "bubble-on" : ""}`}>{LETTERS[i]}</span>
                   <span className="min-w-0 whitespace-pre-wrap break-words">{o.text}</span>
@@ -288,19 +298,23 @@ function Runner({ view }: { view: AttemptView }) {
 
           <div className="mt-6 flex flex-wrap gap-3">
             <button type="button" className="btn" disabled={index === 0} onClick={() => go(index - 1)}>
-              Previous
+              <ArrowLeft aria-hidden className="size-4" /> Previous
             </button>
-            <button type="button" className="btn" disabled={index === questions.length - 1} onClick={() => go(index + 1)}>
-              Next
+            <button type="button" className="btn btn-main px-7" disabled={index === questions.length - 1} onClick={() => go(index + 1)}>
+              Next <ArrowRight aria-hidden className="size-4" />
             </button>
-            <button type="button" className="btn" aria-pressed={marked.includes(question.id)} onClick={toggleMark}>
+            <button type="button" className="btn sm:ml-auto" aria-pressed={marked.includes(question.id)} onClick={toggleMark}>
+              <Flag aria-hidden className={`size-4 text-[#c24a00] ${marked.includes(question.id) ? "fill-current" : ""}`} />
               {marked.includes(question.id) ? "Remove mark" : "Mark for review"}
             </button>
           </div>
         </section>
 
-        <aside>
-          <h2 className="font-semibold">Your answer sheet</h2>
+        <aside className="card p-5 lg:sticky lg:top-24">
+          <h2 className="text-lg font-extrabold">Your answer sheet</h2>
+          <p className="text-sm text-soft">
+            {answered} of {questions.length} answered
+          </p>
           <ol className="mt-3 grid grid-cols-5 gap-3">
             {questions.map((q, i) => {
               const done = Boolean(answers[q.id]);
@@ -312,12 +326,12 @@ function Runner({ view }: { view: AttemptView }) {
                     onClick={() => go(i)}
                     aria-current={i === index ? "step" : undefined}
                     aria-label={`Question ${i + 1}, ${done ? "answered" : "not answered"}${flag ? ", marked for review" : ""}`}
-                    className={`bubble size-11 ${done ? "bubble-on" : ""} ${i === index ? "ring-3 ring-ink ring-offset-2" : ""}`}
+                    className={`bubble size-11 ${done ? "bubble-on" : ""} ${i === index ? "ring-3 ring-sun ring-offset-2" : ""}`}
                   >
                     {i + 1}
                   </button>
                   {flag && (
-                    <span aria-hidden className="absolute -top-2 right-0 rounded bg-omr px-1.5 text-sm font-bold text-white ring-2 ring-white">
+                    <span aria-hidden className="absolute -top-2 right-0 rounded-md bg-[#c24a00] px-1.5 text-sm font-bold text-white ring-2 ring-white">
                       ?
                     </span>
                   )}
@@ -330,8 +344,8 @@ function Runner({ view }: { view: AttemptView }) {
             <li>Empty: not answered</li>
             <li>With a ? mark: look at it again</li>
           </ul>
-          <button type="button" className="btn btn-main mt-5 w-full" onClick={() => dialog.current?.showModal()}>
-            Submit test
+          <button type="button" className="btn btn-go mt-5 w-full" onClick={() => dialog.current?.showModal()}>
+            <Send aria-hidden className="size-5" /> Submit test
           </button>
           <p className="mt-3 hidden text-sm text-soft lg:block">
             Keyboard: A to D to choose, left and right arrows to move.
@@ -339,8 +353,8 @@ function Runner({ view }: { view: AttemptView }) {
         </aside>
       </div>
 
-      <dialog ref={dialog} aria-labelledby="confirm" className="m-auto w-[min(92vw,26rem)] rounded-md border-2 border-ink p-6 text-ink backdrop:bg-ink/50">
-        <h2 id="confirm" className="text-xl font-bold">
+      <dialog ref={dialog} aria-labelledby="confirm" className="modal">
+        <h2 id="confirm" className="text-2xl font-extrabold">
           Submit your test?
         </h2>
         <p className="mt-2">
@@ -360,10 +374,11 @@ function Runner({ view }: { view: AttemptView }) {
       </dialog>
 
       {finishing && (
-        <div role="alert" className="fixed inset-0 z-20 flex items-center justify-center bg-paper p-6 text-center">
-          <p className="text-xl font-semibold">Submitting your test. Keep this page open.</p>
+        <div role="alert" className="hero fixed inset-0 z-20 flex items-center justify-center p-6 text-center">
+          <p className="text-2xl font-extrabold">Submitting your test. Keep this page open.</p>
         </div>
       )}
-    </div>
+      </div>
+    </>
   );
 }

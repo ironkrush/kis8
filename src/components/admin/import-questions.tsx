@@ -9,7 +9,7 @@ export function ImportQuestions() {
   const [reply, setReply] = useState<Reply>({});
   const [pending, start] = useTransition();
   return (
-    <div className="mt-4">
+    <div className="card mt-5 p-5 sm:p-6">
       <input
         type="file"
         accept=".json,application/json"
@@ -35,7 +35,7 @@ export function ImportQuestions() {
         {pending && <p className="mt-3">Working...</p>}
         {reply.error && <p className="alert mt-3">{reply.error}</p>}
         {reply.ok && (
-          <p className="mt-3 font-semibold">
+          <p className="mt-3 font-bold">
             {reply.ok}{" "}
             <Link href="/admin/tests" className="link">
               See the tests
@@ -45,7 +45,7 @@ export function ImportQuestions() {
       </div>
       {check && check.errors.length > 0 && (
         <div className="alert mt-4">
-          <p className="font-semibold">Fix these and choose the file again. Nothing has been imported.</p>
+          <p className="font-bold">Fix these and choose the file again. Nothing has been imported.</p>
           <ul className="mt-1 list-disc pl-5">
             {check.errors.map((e, i) => (
               <li key={i}>{e}</li>
@@ -55,12 +55,12 @@ export function ImportQuestions() {
       )}
       {check?.file && !reply.ok && (
         <div className="mt-4">
-          <h2 className="text-lg font-semibold">
+          <h2 className="text-lg font-bold">
             Chapter {check.file.chapter.number}: {check.file.chapter.title}
           </h2>
           {check.file.tests.map((t) => (
-            <details key={t.number} className="mt-2 rounded-md border-2 border-line px-4">
-              <summary className="min-h-11 py-2">
+            <details key={t.number} className="mt-2 rounded-xl border border-line px-4">
+              <summary className="min-h-11 py-2 font-bold">
                 Test {t.number}: {t.title}, {t.level}, {t.questions.length} questions, {t.duration_minutes} minutes
               </summary>
               <ol className="list-decimal space-y-3 pb-4 pl-6">

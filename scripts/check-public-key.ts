@@ -2,7 +2,7 @@
 // Run: npm run check:public-key
 const base = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1`;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
-const tables = ["admins", "students", "chapters", "tests", "questions", "test_access", "attempt_grants", "attempts", "answers"];
+const tables = ["admins", "students", "chapters", "tests", "questions", "test_access", "attempt_grants", "attempts", "answers", "student_pins"];
 const headers = { apikey: key, "Content-Type": "application/json" };
 
 const checks = tables.flatMap((t) => [

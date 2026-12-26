@@ -4,6 +4,7 @@ import { adminEmail } from "../src/lib/admin-email";
 import { checkStudents, csvCell, parseCsv, toCsv } from "../src/lib/csv";
 import { createToken, readToken } from "../src/lib/token";
 import { generatePin, isObviousPin } from "../src/lib/pin";
+import { openPin, sealPin } from "../src/lib/pin-box";
 import { questionFileSchema, toQuestionRow } from "../src/lib/question-file";
 
 const sample = () => JSON.parse(readFileSync("supabase/seed/sample-test.json", "utf8"));
@@ -19,6 +20,20 @@ describe("PINs", () => {
       expect(p).toMatch(/^\d{4}$/);
       expect(isObviousPin(p)).toBe(false);
     }
+  });
+});
+
+describe("sealed PINs", () => {
+  const key = Buffer.alloc(32, 7).toString("base64url");
+  it("opens again with the same key and student only", () => {
+    const sealed = sealPin("4827", "student-1", key);
+    expect(openPin(sealed, "student-1", key)).toBe("4827");
+    expect(openPin(sealed, "student-2", key)).toBeNull();
+    expect(openPin(sealed, "student-1", Buffer.alloc(32, 8).toString("base64url"))).toBeNull();
+    expect(openPin("v1.broken", "student-1", key)).toBeNull();
+  });
+  it("looks different every time, so equal PINs cannot be spotted", () => {
+    expect(sealPin("4827", "s", key)).not.toBe(sealPin("4827", "s", key));
   });
 });
 

@@ -1,54 +1,24 @@
 "use client";
-import { useEffect, useState } from "react";
-import type { Slip } from "@/app/admin/actions";
+import { ArrowLeft, Printer } from "lucide-react";
+import type { AdminStudent } from "@/components/admin/students";
 
-/** PINs exist only on this screen. They are not stored anywhere in a readable form. */
-export function Slips({ slips, onDone }: { slips: Slip[]; onDone: () => void }) {
-  const [printed, setPrinted] = useState(false);
-  useEffect(() => {
-    if (printed) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [printed]);
-
+export function Slips({ students, onDone }: { students: AdminStudent[]; onDone: () => void }) {
   return (
     <section>
       <div className="no-print">
-        <h1 className="text-2xl font-bold">PIN slips</h1>
-        <p className="alert mt-3">
-          <strong>Print or save these now.</strong> The PINs are shown only once. If you leave without them, you will
-          have to reset the PINs.
-        </p>
-        <div className="my-4 flex flex-wrap gap-3">
-          <button
-            type="button"
-            className="btn btn-main"
-            onClick={() => {
-              window.print();
-              setPrinted(true);
-            }}
-          >
-            Print {slips.length} {slips.length === 1 ? "slip" : "slips"}
-          </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              if (window.confirm("Do you have the PINs? They cannot be shown again.")) onDone();
-            }}
-          >
-            Done
-          </button>
-        </div>
+        <button type="button" className="link" onClick={onDone}>
+          <ArrowLeft aria-hidden className="size-4" /> Back to students
+        </button>
+        <h1 className="page-title">PIN slips</h1>
+        <p className="mt-1 text-soft">Print, cut along the lines, and give each student their own slip.</p>
+        <button type="button" className="btn btn-main my-4" onClick={() => window.print()}>
+          <Printer aria-hidden className="size-4" /> Print {students.length} {students.length === 1 ? "slip" : "slips"}
+        </button>
       </div>
-      <ul className="grid gap-0 sm:grid-cols-2 print:grid-cols-2">
-        {slips.map((s) => (
-          <li
-            key={`${s.section}-${s.roll_no}`}
-            className="flex h-[52mm] break-inside-avoid flex-col justify-between border border-dashed border-soft p-4"
-          >
-            <p className="text-lg font-bold">{s.name}</p>
+      <ul className="grid bg-white sm:grid-cols-2 print:grid-cols-2">
+        {students.map((s) => (
+          <li key={s.id} className="flex h-[52mm] break-inside-avoid flex-col justify-between border border-dashed border-soft p-4">
+            <p className="text-lg leading-tight font-bold">{s.name}</p>
             <p>
               Section <strong>8-{s.section}</strong>, roll number <strong>{s.roll_no}</strong>
             </p>

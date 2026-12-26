@@ -1,3 +1,4 @@
+import { Download } from "lucide-react";
 import { Dashboard, type DashboardData } from "@/components/admin/dashboard";
 import { Filters } from "@/components/admin/filters";
 import { asSection, listChapters, requireAdmin } from "@/lib/admin";
@@ -16,8 +17,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/admin"
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">Dashboard</h1>
-        <a href="/api/admin/backup" download className="link">
+        <h1 className="page-title">Dashboard</h1>
+        <a href="/api/admin/backup" download className="btn">
+          <Download aria-hidden className="size-4" />
           Download full backup
         </a>
       </div>

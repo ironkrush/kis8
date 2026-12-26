@@ -1,13 +1,18 @@
+import { ArrowLeft, CircleCheckBig, Lock } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { AnswerReview } from "@/components/answer-review";
+import { Wave } from "@/components/brand";
 import { requireStudent } from "@/lib/student";
 import { rpc } from "@/lib/supabase/service";
 import type { AttemptResult } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Your result" };
+
+const message = (pct: number) =>
+  pct >= 80 ? "Excellent work!" : pct >= 60 ? "Well done, keep going!" : pct >= 40 ? "Good try. Revise and get stronger." : "Keep practising. You can do this.";
 
 export default async function ResultPage({ params }: PageProps<"/attempt/[id]/result">) {
   const { id } = await params;
@@ -17,30 +22,64 @@ export default async function ResultPage({ params }: PageProps<"/attempt/[id]/re
   const r = await rpc<AttemptResult | null>("attempt_result", { p_attempt: id, p_student: student.id });
   if (!r) notFound();
   if (r.status === "in_progress") redirect(`/attempt/${id}`);
+  const pct = r.total ? Math.round((100 * (r.score ?? 0)) / r.total) : 0;
 
   return (
     <>
-      <p className="text-omr">
-        Chapter {r.chapter_number}: {r.chapter_title}
-      </p>
-      <h1 className="text-2xl font-bold">{r.title}</h1>
-      <p className="mt-4 text-lg">Your score</p>
-      <p className="text-6xl font-bold" data-testid="score">
-        {r.score} / {r.total}
-      </p>
-      {r.status === "auto_submitted" && <p className="mt-2">Time was up, so the test was submitted for you.</p>}
-      <p className="mt-2">Your marks are saved.</p>
-      <Link href="/home" className="btn mt-5">
-        Back to chapters
-      </Link>
-      {r.questions ? (
-        <>
-          <h2 className="mt-8 text-xl font-bold">Answers</h2>
-          <AnswerReview questions={r.questions} />
-        </>
-      ) : (
-        <p className="mt-6 text-soft">You can see the correct answers here after your teacher releases them.</p>
-      )}
+      <div className="hero">
+        <div className="mx-auto max-w-3xl px-4 pt-7 pb-3 text-center">
+          <p className="text-white/85">
+            Chapter {r.chapter_number}: {r.chapter_title}
+          </p>
+          <h1 className="text-2xl font-extrabold">{r.title}</h1>
+          <div className="relative mx-auto mt-5 size-52">
+            <svg aria-hidden viewBox="0 0 120 120" className="size-full -rotate-90">
+              <circle cx="60" cy="60" r="52" fill="none" stroke="#fff" strokeOpacity=".2" strokeWidth="11" />
+              {pct > 0 && (
+                <circle
+                  cx="60"
+                  cy="60"
+                  r="52"
+                  fill="none"
+                  stroke="#ffb02e"
+                  strokeWidth="11"
+                  strokeLinecap="round"
+                  pathLength="100"
+                  strokeDasharray={`${pct} 100`}
+                />
+              )}
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-white/85">Your score</span>
+              <span className="text-4xl font-black" data-testid="score">
+                {r.score} / {r.total}
+              </span>
+            </div>
+          </div>
+          <p className="mt-4 text-xl font-extrabold">{message(pct)}</p>
+          {r.status === "auto_submitted" && <p className="mt-1">Time was up, so the test was submitted for you.</p>}
+          <p className="mt-1 inline-flex items-center gap-2 text-white/85">
+            <CircleCheckBig aria-hidden className="size-4" /> Your marks are saved.
+          </p>
+        </div>
+        <Wave />
+      </div>
+      <div className="mx-auto max-w-3xl px-4 pt-2 pb-12">
+        <Link href="/home" className="btn">
+          <ArrowLeft aria-hidden className="size-4" /> Back to chapters
+        </Link>
+        {r.questions ? (
+          <>
+            <h2 className="mt-8 text-2xl font-extrabold">Answers</h2>
+            <AnswerReview questions={r.questions} />
+          </>
+        ) : (
+          <p className="card mt-5 flex items-center gap-3 p-5 text-soft">
+            <Lock aria-hidden className="size-5 shrink-0" />
+            You can see the correct answers here after your teacher releases them.
+          </p>
+        )}
+      </div>
     </>
   );
 }

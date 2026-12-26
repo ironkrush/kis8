@@ -1,3 +1,4 @@
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
@@ -25,21 +26,24 @@ export default async function StudentMarksPage({ params, searchParams }: PagePro
 
   return (
     <>
-      <h1 className="text-2xl font-bold">{student.name}</h1>
+      <Link href={`/admin/marks?section=${student.section}`} className="link">
+        <ArrowLeft aria-hidden className="size-4" /> 8-{student.section} marks
+      </Link>
+      <h1 className="page-title">{student.name}</h1>
       <p>
         8-{student.section}, roll number {student.roll_no}
       </p>
       {chapters.length === 0 && <p className="mt-4">No test is published yet.</p>}
       {chapters.map((c) => (
-        <section key={c.number} className="mt-6">
-          <h2 className="text-lg font-semibold">
+        <section key={c.number} className="card mt-5 p-5">
+          <h2 className="text-lg font-extrabold">
             Chapter {c.number}: {c.title}
           </h2>
-          <ul>
+          <ul className="mt-2">
             {c.tests.map((t) => (
               <li key={t.id} className="flex flex-wrap items-center justify-between gap-x-4 border-t border-line py-2">
                 <div>
-                  <span className="mr-4 font-semibold">{t.title}</span>
+                  <span className="mr-4 font-bold">{t.title}</span>
                   {t.attempts.length === 0 && <span className="text-soft">Not attempted</span>}
                   {t.attempts.map((a, i) => (
                     <Link key={a.id} href={`?attempt=${a.id}#answers`} className="link mr-4">
@@ -63,7 +67,7 @@ export default async function StudentMarksPage({ params, searchParams }: PagePro
       ))}
       {open && (
         <section id="answers" className="mt-10">
-          <h2 className="text-xl font-bold">
+          <h2 className="text-2xl font-extrabold">
             {open.title}, attempt {open.attempt_no}
           </h2>
           <p>

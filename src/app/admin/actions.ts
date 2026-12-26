@@ -1,4 +1,5 @@
 "use server";
+import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -6,13 +7,13 @@ import { z } from "zod";
 import { authClient, isAdmin, requireAdmin } from "@/lib/admin";
 import { adminEmail } from "@/lib/admin-email";
 import { checkStudents, type StudentRow } from "@/lib/csv";
+import { env } from "@/lib/env";
 import { generatePin } from "@/lib/pin";
+import { sealPin } from "@/lib/pin-box";
 import { questionFileSchema, toQuestionRow } from "@/lib/question-file";
 import { must, rpc, serviceClient } from "@/lib/supabase/service";
 
 export type Reply = { ok?: string; error?: string };
-export type Slip = StudentRow & { pin: string };
-export type PinReply = Reply & { slips?: Slip[] };
 
 const id = z.uuid();
 const section = z.enum(["A", "B", "C"]);
@@ -64,10 +65,18 @@ export async function changePassword(_: Reply, form: FormData): Promise<Reply> {
 
 // ------------------------------------------------------------ students
 
-async function withPins(students: StudentRow[]) {
-  const slips: Slip[] = students.map((s) => ({ ...s, pin: generatePin() }));
-  const hashes = await Promise.all(slips.map((s) => bcrypt.hash(s.pin, 10)));
-  return { slips, hashes };
+/** Makes a PIN for each id: a hash for logging in, and a sealed copy that only the server can open. */
+const newPins = (ids: string[]) =>
+  Promise.all(
+    ids.map(async (id) => {
+      const pin = generatePin();
+      return { id, pin_hash: await bcrypt.hash(pin, 10), pin_cipher: sealPin(pin, id, env().PIN_ENCRYPTION_KEY) };
+    }),
+  );
+
+async function insertStudents(students: StudentRow[]) {
+  const pins = await newPins(students.map(() => randomUUID()));
+  return serviceClient().rpc("add_students", { p_rows: students.map((s, i) => ({ ...s, ...pins[i] })) });
 }
 
 async function takenRolls() {
@@ -81,16 +90,13 @@ export async function previewStudents(text: string) {
 }
 
 /** Checks everything again, then adds all students or none. */
-export async function importStudents(text: string): Promise<PinReply> {
+export async function importStudents(text: string): Promise<Reply> {
   await requireAdmin();
   const { students, errors } = checkStudents(z.string().max(200_000).parse(text), await takenRolls());
   if (errors.length) return { error: "The list has errors. Nothing was added." };
-  const { slips, hashes } = await withPins(students);
-  const { error } = await serviceClient()
-    .from("students")
-    .insert(students.map((s, i) => ({ ...s, pin_hash: hashes[i] })));
+  const { error } = await insertStudents(students);
   if (error) return { error: "Nothing was added. Check the list and try again." };
-  return { ...done(`${students.length} students added.`), slips };
+  return done(`${students.length} students added. Their PINs are in the list.`);
 }
 
 const studentFields = z.object({
@@ -99,15 +105,14 @@ const studentFields = z.object({
   name: z.string().trim().min(1).max(100),
 });
 
-export async function addStudent(_: PinReply, form: FormData): Promise<PinReply> {
+export async function addStudent(_: Reply, form: FormData): Promise<Reply> {
   await requireAdmin();
   const input = studentFields.safeParse(Object.fromEntries(form));
   if (!input.success) return { error: "Fill in section, roll number and name." };
-  const { slips, hashes } = await withPins([input.data]);
-  const { error } = await serviceClient().from("students").insert({ ...input.data, pin_hash: hashes[0] });
+  const { error } = await insertStudents([input.data]);
   if (error)
     return { error: error.code === "23505" ? "That roll number is already used in this section." : FAILED };
-  return { ...done(`${input.data.name} added.`), slips };
+  return done(`${input.data.name} added to 8-${input.data.section}. The PIN is in the list.`);
 }
 
 export async function editStudent(studentId: string, _: Reply, form: FormData): Promise<Reply> {
@@ -141,18 +146,17 @@ export async function unlockStudent(studentId: string): Promise<Reply> {
 }
 
 /** New PINs for one student, or for every active student in a section. Ends their sessions. */
-export async function resetPins(target: { studentId: string } | { section: string }): Promise<PinReply> {
+export async function resetPins(target: { studentId: string } | { section: string }): Promise<Reply> {
   await requireAdmin();
-  const query = serviceClient().from("students").select("id, section, roll_no, name").order("roll_no");
+  const query = serviceClient().from("students").select("id");
   const rows = must(
     await ("studentId" in target
       ? query.eq("id", id.parse(target.studentId))
       : query.eq("section", section.parse(target.section)).eq("active", true)),
   );
   if (rows.length === 0) return { error: "There are no students to reset." };
-  const { slips, hashes } = await withPins(rows.map((r) => ({ section: r.section, roll_no: r.roll_no, name: r.name })));
-  await rpc("set_pins", { p_rows: rows.map((r, i) => ({ id: r.id, pin_hash: hashes[i] })) });
-  return { ...done(rows.length === 1 ? "New PIN made." : `${rows.length} new PINs made.`), slips };
+  await rpc("set_pins", { p_rows: await newPins(rows.map((r) => r.id)) });
+  return done(rows.length === 1 ? "New PIN made." : `${rows.length} new PINs made.`);
 }
 
 export async function grantAttempt(studentId: string, testId: string): Promise<Reply> {

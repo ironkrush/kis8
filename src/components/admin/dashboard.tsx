@@ -1,4 +1,5 @@
 "use client";
+import { ArrowDown, ArrowUp, Gauge, type LucideIcon, Radio, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -73,39 +74,47 @@ export function Dashboard({ initial, query }: { initial: DashboardData; query: s
     };
   }, [query, router]);
 
-  const tiles = [
-    ["Students who attempted", `${data.attempted} of ${data.strength}`],
-    ["Average", pct(data.average)],
-    ["Highest", pct(data.highest)],
-    ["Lowest", pct(data.lowest)],
+  const tiles: [string, string, LucideIcon, string][] = [
+    ["Students who attempted", `${data.attempted} of ${data.strength}`, UsersRound, "bg-violet-wash text-violet"],
+    ["Average", pct(data.average), Gauge, "bg-wash text-brand"],
+    ["Highest", pct(data.highest), ArrowUp, "bg-leaf-wash text-leaf"],
+    ["Lowest", pct(data.lowest), ArrowDown, "bg-amber-wash text-amber"],
   ];
 
   return (
     <>
       {offline && <p className="alert mt-4">Live updates stopped. Check the internet. Trying again.</p>}
       <dl className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {tiles.map(([label, value]) => (
-          <div key={label} className="rounded-md border-2 border-line px-4 py-3">
-            <dt className="text-sm text-soft">{label}</dt>
-            <dd className="text-2xl font-bold">{value}</dd>
+        {tiles.map(([label, value, Icon, look]) => (
+          <div key={label} className="card flex flex-wrap items-center gap-3 p-4">
+            <span aria-hidden className={`flex size-11 items-center justify-center rounded-xl ${look}`}>
+              <Icon className="size-5" />
+            </span>
+            <div>
+              <dt className="text-sm text-soft">{label}</dt>
+              <dd className="text-2xl font-black">{value}</dd>
+            </div>
           </div>
         ))}
       </dl>
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-2">
-        <section>
-          <h2 className="text-lg font-semibold">Taking a test now ({data.live.length})</h2>
+      <div className="mt-4 grid items-start gap-4 xl:grid-cols-2">
+        <section className="card p-5">
+          <h2 className="flex items-center gap-2 text-lg font-extrabold">
+            <Radio aria-hidden className={`size-5 ${data.live.length ? "live-dot text-coral" : "text-soft"}`} />
+            <span>Taking a test now ({data.live.length})</span>
+          </h2>
           {data.live.length === 0 ? (
             <p className="mt-2 text-soft">Nobody right now. Students appear here when they start.</p>
           ) : (
             <div className="mt-2 max-h-112 overflow-auto">
-              <table className="w-full text-left">
+              <table className="w-full text-left text-base">
                 <thead className="sticky top-0 bg-paper text-sm text-soft">
                   <tr>
                     <th className="py-2 pr-3">Student</th>
                     <th className="pr-3">Test</th>
                     <th className="pr-3">Answered</th>
-                    <th>Time left</th>
+                    <th className="whitespace-nowrap">Time left</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -114,7 +123,7 @@ export function Dashboard({ initial, query }: { initial: DashboardData; query: s
                       <td className="py-2 pr-3">
                         8-{a.section} {a.roll_no}. {a.name}
                       </td>
-                      <td className="pr-3">
+                      <td className="pr-3 whitespace-nowrap">
                         Ch {a.chapter_number}, {a.title}
                       </td>
                       <td className="pr-3 tabular-nums">
@@ -128,8 +137,8 @@ export function Dashboard({ initial, query }: { initial: DashboardData; query: s
             </div>
           )}
         </section>
-        <section>
-          <h2 className="text-lg font-semibold">Just submitted</h2>
+        <section className="card p-5">
+          <h2 className="text-lg font-extrabold">Just submitted</h2>
           {data.recent.length === 0 ? (
             <p className="mt-2 text-soft">No submitted tests for this view yet.</p>
           ) : (
@@ -137,7 +146,7 @@ export function Dashboard({ initial, query }: { initial: DashboardData; query: s
               {data.recent.map((a) => (
                 <li key={a.id} className="flex justify-between gap-3 border-t border-line py-2">
                   <span>
-                    <Link href={`/admin/marks/${a.student_id}`} className="font-semibold underline underline-offset-4">
+                    <Link href={`/admin/marks/${a.student_id}`} className="font-bold text-violet hover:underline">
                       8-{a.section} {a.roll_no}. {a.name}
                     </Link>
                     <span className="block text-sm text-soft">

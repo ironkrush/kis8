@@ -7,7 +7,7 @@ export function StartForm({ testId }: { testId: string }) {
   return (
     <form action={action} className="mt-6">
       <div aria-live="polite">{state.error && <p className="alert mb-4">{state.error}</p>}</div>
-      <button className="btn btn-main w-full text-xl sm:w-auto sm:px-10" disabled={pending}>
+      <button className="btn btn-go w-full" disabled={pending}>
         {pending ? "Starting..." : "Start the test"}
       </button>
     </form>

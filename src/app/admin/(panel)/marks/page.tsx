@@ -1,7 +1,12 @@
+import { Download } from "lucide-react";
 import Link from "next/link";
 import { Filters } from "@/components/admin/filters";
 import { asSection, listChapters, requireAdmin } from "@/lib/admin";
 import { getMarks } from "@/lib/marks";
+
+// Colour helps to spot who needs help. The number is always shown too.
+const tone = (best: number, total: number) =>
+  best >= total * 0.7 ? "bg-leaf-wash text-leaf" : best >= total * 0.4 ? "bg-amber-wash text-amber" : "bg-coral-wash text-coral";
 
 export default async function MarksPage({ searchParams }: PageProps<"/admin/marks">) {
   await requireAdmin();
@@ -12,7 +17,7 @@ export default async function MarksPage({ searchParams }: PageProps<"/admin/mark
   if (!chapter)
     return (
       <>
-        <h1 className="text-2xl font-bold">Marks</h1>
+        <h1 className="page-title">Marks</h1>
         <p className="mt-4">There are no chapters yet. Import a question file first.</p>
         <Link href="/admin/tests/import" className="btn mt-4">
           Import questions
@@ -22,14 +27,14 @@ export default async function MarksPage({ searchParams }: PageProps<"/admin/mark
   const marks = await getMarks(section, chapter.id);
   return (
     <>
-      <h1 className="text-2xl font-bold">Marks</h1>
+      <h1 className="page-title">Marks</h1>
       <Filters chapters={chapters} section={section} chapter={chapter.id} show={["chapter"]} />
       <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">
+        <h2 className="text-lg font-extrabold">
           8-{section}, Chapter {chapter.number}: {chapter.title}
         </h2>
         <a href={`/api/admin/marks?section=${section}&chapter=${chapter.id}`} download className="btn">
-          Export CSV
+          <Download aria-hidden className="size-4" /> Export CSV
         </a>
       </div>
       {marks.students.length === 0 ? (
@@ -41,16 +46,16 @@ export default async function MarksPage({ searchParams }: PageProps<"/admin/mark
       ) : (
         <>
           <p className="mt-2 text-sm text-soft">
-            Best score of each student. A dash means not attempted. Choose a name to see every attempt.
+            Best score of each student. A dash means not attempted. Green is 70% or more, orange is 40% to 69%, red is below 40%. Choose a name to see every attempt.
           </p>
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full border-collapse text-left">
+          <div className="card mt-3 overflow-x-auto">
+            <table className="table">
               <thead>
-                <tr className="border-b-2 border-ink">
-                  <th className="py-2 pr-3">Roll</th>
-                  <th className="pr-3">Name</th>
+                <tr>
+                  <th>Roll</th>
+                  <th>Name</th>
                   {marks.tests.map((t) => (
-                    <th key={t.id} title={t.title} className="px-2 text-center">
+                    <th key={t.id} title={t.title} className="text-center">
                       Test {t.number}
                       <span className="block text-sm font-normal text-soft">/ {t.total}</span>
                     </th>
@@ -59,9 +64,9 @@ export default async function MarksPage({ searchParams }: PageProps<"/admin/mark
               </thead>
               <tbody>
                 {marks.students.map((s) => (
-                  <tr key={s.id} className="border-b border-line hover:bg-wash">
-                    <td className="pr-3">{s.roll_no}</td>
-                    <td className="pr-3">
+                  <tr key={s.id}>
+                    <td>{s.roll_no}</td>
+                    <td>
                       <Link href={`/admin/marks/${s.id}`} className="link">
                         {s.name}
                       </Link>
@@ -70,11 +75,11 @@ export default async function MarksPage({ searchParams }: PageProps<"/admin/mark
                     {marks.tests.map((t) => {
                       const cell = s.scores[t.id];
                       return (
-                        <td key={t.id} className="px-2 text-center tabular-nums">
+                        <td key={t.id} className="text-center tabular-nums">
                           {cell?.best != null ? (
-                            <strong>{cell.best}</strong>
+                            <strong className={`inline-block min-w-10 rounded-lg px-2 py-1 ${tone(cell.best, t.total)}`}>{cell.best}</strong>
                           ) : cell ? (
-                            <span className="text-sm">In progress</span>
+                            <span className="chip bg-violet-wash text-violet">In progress</span>
                           ) : (
                             <span className="text-soft" aria-label="Not attempted">
                               &ndash;

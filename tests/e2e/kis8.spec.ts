@@ -56,6 +56,8 @@ async function login(browser: Browser, roll: number, pin: string, viewport = { w
   await page.getByRole("button", { name: "Start" }).click();
   return page;
 }
+const confirm = (page: Page) => page.getByRole("button", { name: "Yes, continue" }).click();
+const pinOf = (page: Page, name: string) => page.locator("li").filter({ hasText: name }).getByTestId("pin");
 const chooseOption = (page: Page, text: string) => page.getByRole("radio").filter({ hasText: text }).click();
 
 test.describe.configure({ mode: "serial" });
@@ -65,7 +67,6 @@ test.beforeAll(async ({ browser }) => {
   if (error) throw error;
   adminId = data.user.id;
   admin = await (await browser.newContext({ viewport: { width: 1366, height: 768 } })).newPage();
-  admin.on("dialog", (d) => d.accept());
 });
 test.afterAll(async () => {
   await cleanUp();
@@ -88,23 +89,30 @@ test("only a listed admin can enter the teacher pages", async ({ request }) => {
   await expect(admin.getByRole("heading", { name: "Dashboard" })).toBeVisible();
 });
 
-test("a class list is checked, imported, and gives PIN slips once", async () => {
+test("a class list is checked, imported, and shows PINs to the teacher", async () => {
   await admin.goto("/admin/students?section=B");
-  await admin.getByText("Import a class list").click();
+  await admin.getByText("Import a class list", { exact: true }).click();
   const upload = (rows: string) =>
     admin.getByLabel("Student list, CSV file").setInputFiles({ name: "c.csv", mimeType: "text/csv", buffer: Buffer.from(`section,roll_no,name\n${rows}`) });
   await upload("B,901,Asha Test\nZ,902,Bad");
   await expect(admin.getByText("Row 3: Section must be A, B or C")).toBeVisible();
   await upload(ROLLS.map((r, i) => `B,${r},${["Asha Test", "Bhavin Test", "=Charu Test"][i]}`).join("\n"));
   await admin.getByRole("button", { name: "Add 3 students" }).click();
-  await expect(admin.getByRole("heading", { name: "PIN slips" })).toBeVisible();
-  for (const roll of ROLLS)
-    pins[roll] = await admin.locator("li").filter({ hasText: `roll number ${roll}` }).locator(".font-mono").innerText();
+  await expect(admin.getByText("3 students added")).toBeVisible();
+  for (const [i, roll] of ROLLS.entries())
+    pins[roll] = await pinOf(admin, ["Asha Test", "Bhavin Test", "=Charu Test"][i]).innerText();
   expect(Object.values(pins).every((p) => /^\d{4}$/.test(p))).toBe(true);
+  await admin.getByRole("button", { name: "Hide PINs" }).click();
+  await expect(pinOf(admin, "Asha Test")).toHaveText("••••");
+  await admin.getByRole("button", { name: "Show PINs" }).click();
+  await admin.getByRole("button", { name: "Print PIN slips" }).click();
+  await expect(admin.locator("li").filter({ hasText: "roll number 901" })).toContainText(pins[901]);
   await shot(admin, "slips");
-  await admin.getByRole("button", { name: "Done" }).click();
-  await expect(admin.getByText("Asha Test")).toBeVisible();
-  expect(await admin.content()).not.toContain(pins[901]);
+  await admin.getByRole("button", { name: "Back to students" }).click();
+  // The database itself holds no readable PIN.
+  const { data } = await db.from("student_pins").select("pin_cipher");
+  expect(data!.length).toBeGreaterThanOrEqual(3);
+  for (const r of data!) expect(r.pin_cipher).toMatch(/^v1\.[\w-]{43}$/); // 12 + 16 + 4 sealed bytes
 });
 
 test("questions are imported as a draft, published and opened", async ({ browser }) => {
@@ -261,16 +269,27 @@ test("five wrong PINs lock the login, also in parallel, and the teacher can unlo
   await admin.goto("/admin/students?section=B");
   await shot(admin, "students");
   await admin.getByRole("button", { name: "Unlock" }).click();
-  await expect(admin.getByText("(locked)")).toHaveCount(0);
+  await expect(admin.getByText("Locked", { exact: true })).toHaveCount(0);
   const charu = await login(browser, 903, pins[903]);
   await expect(charu).toHaveURL(/\/home/);
 
-  // A new PIN ends the old session.
+  // A new PIN shows at once, also on another open screen, and ends the old session.
+  const second = await admin.context().newPage();
+  await second.goto("/admin/students?section=B");
+  await expect(pinOf(second, "Charu Test")).toHaveText(pins[903]);
   await admin.locator("li").filter({ hasText: "Charu Test" }).getByRole("button", { name: "Reset PIN" }).click();
-  await expect(admin.getByRole("heading", { name: "PIN slips" })).toBeVisible();
+  await confirm(admin);
+  await expect(pinOf(admin, "Charu Test")).not.toHaveText(pins[903]);
+  await expect(admin.getByText("New", { exact: true })).toBeVisible();
+  const fresh = await pinOf(admin, "Charu Test").innerText();
+  await expect(pinOf(second, "Charu Test")).toHaveText(fresh, { timeout: 20_000 });
+  await second.close();
   await charu.reload();
   await expect(charu.getByText("Your section")).toBeVisible();
   await charu.context().close();
+  const again = await login(browser, 903, fresh);
+  await expect(again).toHaveURL(/\/home/);
+  await again.context().close();
 });
 
 test("marks, analysis, re-marking, release, exports and backup", async () => {
@@ -294,11 +313,13 @@ test("marks, analysis, re-marking, release, exports and backup", async () => {
   const tf = admin.locator("li").filter({ hasText: "TF question" });
   await tf.getByLabel("Correct answer").selectOption("b");
   await tf.getByRole("button", { name: "Change and re-mark" }).click();
+  await confirm(admin);
   await expect
     .poll(async () => (await db.from("attempts").select("score").eq("id", attemptUrl.split("/").pop()).single()).data?.score)
     .toBe(4);
 
   await admin.locator("li").filter({ hasText: "8-B" }).getByRole("button", { name: "Release answers" }).click();
+  await confirm(admin);
   await expect(admin.getByRole("button", { name: /^Answers released/ })).toBeVisible();
   await asha.reload();
   await expect(asha.getByTestId("score")).toHaveText("4 / 4");
@@ -308,7 +329,7 @@ test("marks, analysis, re-marking, release, exports and backup", async () => {
   await admin.goto(admin.url());
   const backup = (await (await admin.request.get("/api/admin/backup")).json()) as Record<string, object[]>;
   expect(backup.answers.length).toBeGreaterThanOrEqual(5);
-  expect(JSON.stringify(backup)).not.toMatch(/pin_hash|\$2[aby]\$/);
+  expect(JSON.stringify(backup)).not.toMatch(/pin_hash|pin_cipher|\$2[aby]\$/);
 });
 
 test("the teacher can change the password, but only with the current one", async ({ browser }) => {

@@ -1,7 +1,9 @@
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { AccessRow, QuestionPreview, StatusControls } from "@/components/admin/test-controls";
+import { Level, Status } from "@/components/brand";
 import { requireAdmin } from "@/lib/admin";
 import { must, serviceClient } from "@/lib/supabase/service";
 
@@ -23,21 +25,27 @@ export default async function TestPage({ params }: PageProps<"/admin/tests/[test
   return (
     <>
       <Link href="/admin/tests" className="link">
-        All tests
+        <ArrowLeft aria-hidden className="size-4" /> All tests
       </Link>
-      <p className="text-omr">
+      <p className="font-bold text-brand">
         Chapter {chapter.number}: {chapter.title}
       </p>
-      <h1 className="text-2xl font-bold">{t.title}</h1>
-      <p>
-        {t.status === "published" ? "Published" : "Draft"}, {t.level}, {t.duration_minutes} minutes, {count}{" "}
+      <h1 className="page-title">{t.title}</h1>
+      <p className="mt-2 flex flex-wrap items-center gap-2 text-soft">
+        <Status status={t.status} /> <Level level={t.level} /> {t.duration_minutes} minutes, {count}{" "}
         {count === 1 ? "attempt" : "attempts"}
       </p>
       <StatusControls testId={t.id} status={t.status} attempts={count} />
-      <section className="mt-8">
-        <h2 className="text-lg font-semibold">Sections</h2>
-        {t.status === "draft" && <p className="text-soft">Students see nothing until the test is published.</p>}
-        <ul className="mt-2">
+      <section className="card mt-6">
+        <div className="p-5">
+          <h2 className="text-lg font-extrabold">Sections</h2>
+          <p className="text-soft">
+            {t.status === "draft"
+              ? "Students see nothing until the test is published."
+              : "Open the test for a section when you want them to take it."}
+          </p>
+        </div>
+        <ul>
           {must(access).map((a) => (
             <AccessRow key={a.section} testId={t.id} access={a} />
           ))}

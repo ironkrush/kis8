@@ -29,25 +29,25 @@ export default async function AnalysisPage({ searchParams }: PageProps<"/admin/a
 
   return (
     <>
-      <h1 className="text-2xl font-bold">Question analysis</h1>
+      <h1 className="page-title">Question analysis</h1>
       <p className="mt-1 text-soft">Hardest questions first, so you know what to teach again.</p>
       <Filters chapters={chapters} section={section} test={test?.id} show={["test"]} allSections />
       {!test || !data ? (
-        <p className="mt-6">There are no tests yet. Import a question file first.</p>
+        <p className="card mt-5 p-6 text-soft">There are no tests yet. Import a question file first.</p>
       ) : (
         <>
-          <h2 className="mt-6 text-lg font-semibold">
+          <h2 className="mt-6 text-lg font-extrabold">
             Chapter {test.chapter.number}, {test.title}: {data.attempts}{" "}
             {data.attempts === 1 ? "attempt" : "attempts"}
           </h2>
           {data.attempts === 0 ? (
-            <p className="mt-2">Nobody in this view has finished this test yet.</p>
+            <p className="card mt-3 p-6 text-soft">Nobody in this view has finished this test yet.</p>
           ) : (
-            <ol className="mt-3">
+            <ol className="mt-3 space-y-3">
               {data.questions.map((x) => (
-                <li key={x.id} className="grid gap-x-6 gap-y-2 border-t border-line py-4 md:grid-cols-[1fr_16rem]">
+                <li key={x.id} className="card grid gap-x-6 gap-y-3 p-5 md:grid-cols-[1fr_16rem]">
                   <div className="min-w-0">
-                    <p className="whitespace-pre-line font-medium">
+                    <p className="font-bold whitespace-pre-line">
                       Q{x.position}. {x.prompt}
                     </p>
                     {x.code && <pre className="code mt-2">{x.code}</pre>}
@@ -57,8 +57,8 @@ export default async function AnalysisPage({ searchParams }: PageProps<"/admin/a
                     <p>
                       <strong>{x.pct}%</strong> got it right
                     </p>
-                    <div className="mt-1 h-4 border-l border-soft bg-wash">
-                      <div className="h-4 rounded-r bg-omr" style={{ width: `${x.pct}%` }} />
+                    <div className="mt-1 h-3 overflow-hidden rounded-full bg-violet-wash">
+                      <div className="h-3 rounded-r-full bg-violet" style={{ width: `${x.pct}%` }} />
                     </div>
                   </div>
                 </li>

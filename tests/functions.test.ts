@@ -71,6 +71,23 @@ describe("login lock", () => {
     expect(await val("select session_version from students where roll_no = 1")).toBe(2);
     expect((await tryLogin()).pin_hash).not.toBeNull();
   });
+  it("keeps the readable PIN in step with the hash", async () => {
+    const set = (row: object) => db.query("select set_pins($1)", [JSON.stringify([{ id: s1, pin_hash: hash, ...row }])]);
+    const cipher = () => val("select max(pin_cipher) from student_pins where student_id = $1", [s1]);
+    await set({ pin_cipher: "v1.one" });
+    await set({ pin_cipher: "v1.two" });
+    expect(await cipher()).toBe("v1.two");
+    await set({}); // no readable copy: the old one must not stay
+    expect(await cipher()).toBeNull();
+  });
+  it("adds all students or none", async () => {
+    const row = (roll_no: number, n: number) => ({ id: `00000000-0000-4000-8000-00000000000${n}`, section: "B", roll_no, name: "N", pin_hash: hash, pin_cipher: "v1.x" });
+    const add = (rows: object[]) => val("select add_students($1)", [JSON.stringify(rows)]);
+    await expect(add([row(1, 1), row(1, 2)])).rejects.toThrow(/unique/);
+    expect(await val("select count(*)::int from students where section = 'B'")).toBe(0);
+    expect(await add([row(1, 1), row(2, 2)])).toBe(2);
+    expect(await val("select count(*)::int from student_pins")).toBe(2);
+  });
 });
 
 describe("starting", () => {

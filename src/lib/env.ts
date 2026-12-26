@@ -7,6 +7,7 @@ const schema = z.object({
   SUPABASE_SECRET_KEY: z.string().min(20),
   STUDENT_SESSION_SECRET: z.string().min(43), // 32 random bytes as base64url
   CRON_SECRET: z.string().min(32),
+  PIN_ENCRYPTION_KEY: z.string().regex(/^[\w-]{43}$/), // exactly 32 random bytes as base64url
 });
 
 let cached: z.infer<typeof schema> | undefined;

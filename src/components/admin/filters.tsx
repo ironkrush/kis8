@@ -12,9 +12,9 @@ type Props = {
 /** One row of filters. A plain form, so the chosen view is in the address and can be bookmarked. */
 export function Filters({ chapters, section, chapter, test, show, allSections }: Props) {
   return (
-    <form className="no-print mt-4 flex flex-wrap items-end gap-3">
+    <form className="no-print card mt-4 flex flex-wrap items-end gap-3 p-4">
       <label>
-        <span className="block text-sm">Section</span>
+        <span className="mb-1 block text-sm font-bold">Section</span>
         <select key={section} name="section" defaultValue={section ?? ""} className="field">
           {allSections && <option value="">All sections</option>}
           {["A", "B", "C"].map((s) => (
@@ -26,7 +26,7 @@ export function Filters({ chapters, section, chapter, test, show, allSections }:
       </label>
       {show.includes("chapter") && (
         <label>
-          <span className="block text-sm">Chapter</span>
+          <span className="mb-1 block text-sm font-bold">Chapter</span>
           <select key={chapter} name="chapter" defaultValue={chapter ?? ""} className="field max-w-72">
             {allSections && <option value="">All chapters</option>}
             {chapters.map((c) => (
@@ -39,7 +39,7 @@ export function Filters({ chapters, section, chapter, test, show, allSections }:
       )}
       {show.includes("test") && (
         <label>
-          <span className="block text-sm">Test</span>
+          <span className="mb-1 block text-sm font-bold">Test</span>
           <select key={test} name="test" defaultValue={test ?? ""} className="field max-w-72">
             {show.includes("chapter") && <option value="">All tests</option>}
             {chapters.map((c) => (
@@ -54,7 +54,7 @@ export function Filters({ chapters, section, chapter, test, show, allSections }:
           </select>
         </label>
       )}
-      <button className="btn">Show</button>
+      <button className="btn btn-main">Show</button>
     </form>
   );
 }

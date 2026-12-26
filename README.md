@@ -24,10 +24,16 @@ A login that is not in the `admins` table has no access to anything. To change y
 
 ### Before the first real test
 
-1. **Students > Import a class list.** Use a CSV with the columns `section,roll_no,name`. Print the PIN slips at once, because the PINs are shown only once.
+1. **Students > Import a class list.** Use a CSV with the columns `section,roll_no,name`. The PINs then show next to each name, and **Print PIN slips** makes slips to hand out.
 2. **Tests > Import questions.** Choose a chapter file. Tests arrive as drafts.
 3. Open the test, check the questions, choose **Publish**, then open it for a section.
 4. When everyone in the section has finished, choose **Release answers**. After that, nobody in that section can start the test again.
+
+### PINs
+
+The **Students** page shows every PIN and updates by itself when one is reset. Use **Hide PINs** before you share your screen or use a projector. The backup file does not contain PINs.
+
+PINs are encrypted in the database with `PIN_ENCRYPTION_KEY`, which is only in the server settings. Keep that key: without it, logging in still works, but PINs cannot be shown until they are reset.
 
 ### Every week
 
@@ -56,7 +62,7 @@ To test big changes, use a separate Supabase project with `KIS8_ENV=test`, which
 You need Node.js 22.
 
 1. `npm install`
-2. Copy `.env.example` to `.env.local` and fill it in. The URL and keys are in the Supabase dashboard under **Project Settings > API Keys**. Make each of the two secrets with:
+2. Copy `.env.example` to `.env.local` and fill it in. The URL and keys are in the Supabase dashboard under **Project Settings > API Keys**. Make each of the three secrets (`STUDENT_SESSION_SECRET`, `CRON_SECRET`, `PIN_ENCRYPTION_KEY`) with:
    ```
    node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
    ```
