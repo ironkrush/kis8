@@ -1,0 +1,18 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  // Only settings KIS8 depends on are listed. Anything not listed is left as it is.
+  "project_id": "kis8",
+  "api": {
+    "schemas": ["public"]
+  },
+  "db": {
+    "major_version": 17,
+    "seed": { "enabled": false }
+  },
+  "auth": {
+    // The teacher's account is created by hand in the dashboard. Nobody can sign up.
+    "enable_signup": false,
+    "enable_anonymous_sign_ins": false,
+    "minimum_password_length": 12
+  }
+}
