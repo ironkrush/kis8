@@ -18,7 +18,10 @@ function ok<T>(r: { data: T; error: { message: string } | null }): NonNullable<T
 const timings: Record<string, number[]> = {};
 async function call(name: string, path: string, init: RequestInit = {}, expected = 200) {
   const from = performance.now();
-  const res = await fetch(site + path, { redirect: "manual", ...init, signal: AbortSignal.timeout(30_000) });
+  const res = await fetch(site + path, { redirect: "manual", ...init, signal: AbortSignal.timeout(30_000) }).catch((e) => {
+    const cause = (e as { cause?: { code?: string; message?: string } }).cause;
+    throw new Error(`${name}: ${cause?.code ?? cause?.message ?? e} after ${Math.round(performance.now() - from)} ms`);
+  });
   const text = await res.text();
   (timings[name] ??= []).push(performance.now() - from);
   if (res.status !== expected) throw new Error(`${name}: got ${res.status}, expected ${expected}`);

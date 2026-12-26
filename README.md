@@ -37,6 +37,10 @@ Choose **Download full backup** on the dashboard. The free Supabase plan does no
 
 The free Supabase plan pauses a project after about a week without activity. A daily job keeps it awake, but if it does pause, open the project in the Supabase dashboard, choose **Restore project**, and wait a few minutes. No data is lost.
 
+### Do not update the site during a lesson
+
+Every push to the `main` branch on GitHub updates the live site. Do it when nobody is taking a test. Answers and submitting keep working, but a page that was already open may ask the student to load it again.
+
 ### Add the school logo
 
 Save it as `public/logo.png` and deploy again.
