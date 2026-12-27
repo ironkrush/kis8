@@ -1,13 +1,13 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { adminEmail } from "../src/lib/admin-email";
 import { checkStudents, csvCell, parseCsv, toCsv } from "../src/lib/csv";
 import { createToken, readToken } from "../src/lib/token";
 import { generatePin, isObviousPin } from "../src/lib/pin";
-import { openPin, sealPin } from "../src/lib/pin-box";
+import { seal, unseal } from "../src/lib/seal";
 import { questionFileSchema, toQuestionRow } from "../src/lib/question-file";
+import { base32, codeAt, inFours, matchStep, newBackupCode, tidyPassword } from "../src/lib/totp";
 
-const sample = () => JSON.parse(readFileSync("supabase/seed/sample-test.json", "utf8"));
+const sample = () => JSON.parse(readFileSync("tests/sample-test.json", "utf8"));
 
 describe("PINs", () => {
   it.each(["0000", "1111", "1234", "4321", "1212", "1122"])("treats %s as obvious", (p) => {
@@ -26,14 +26,14 @@ describe("PINs", () => {
 describe("sealed PINs", () => {
   const key = Buffer.alloc(32, 7).toString("base64url");
   it("opens again with the same key and student only", () => {
-    const sealed = sealPin("4827", "student-1", key);
-    expect(openPin(sealed, "student-1", key)).toBe("4827");
-    expect(openPin(sealed, "student-2", key)).toBeNull();
-    expect(openPin(sealed, "student-1", Buffer.alloc(32, 8).toString("base64url"))).toBeNull();
-    expect(openPin("v1.broken", "student-1", key)).toBeNull();
+    const sealed = seal("4827", "student-1", key);
+    expect(unseal(sealed, "student-1", key)).toBe("4827");
+    expect(unseal(sealed, "student-2", key)).toBeNull();
+    expect(unseal(sealed, "student-1", Buffer.alloc(32, 8).toString("base64url"))).toBeNull();
+    expect(unseal("v1.broken", "student-1", key)).toBeNull();
   });
   it("looks different every time, so equal PINs cannot be spotted", () => {
-    expect(sealPin("4827", "s", key)).not.toBe(sealPin("4827", "s", key));
+    expect(seal("4827", "s", key)).not.toBe(seal("4827", "s", key));
   });
 });
 
@@ -91,8 +91,29 @@ describe("student session token", () => {
   });
 });
 
-it("accepts a short teacher login and leaves real emails alone", () => {
-  expect(adminEmail(" Name@School ")).toBe("name@school.invalid");
-  expect(adminEmail("a@b.com")).toBe("a@b.com");
-  expect(adminEmail("name")).toBe("name");
+describe("authenticator codes", () => {
+  const secret = Buffer.from("12345678901234567890");
+  // The reference values of RFC 6238, last 6 digits.
+  it.each([[59, "287082"], [1111111109, "081804"], [1111111111, "050471"], [1234567890, "005924"], [2000000000, "279037"], [20000000000, "353130"]])(
+    "at second %i the code is %s", (t, code) => {
+      expect(codeAt(secret, Math.floor(t / 30))).toBe(code);
+      expect(matchStep(secret, code, t * 1000)).toBe(Math.floor(t / 30));
+    });
+  it("accepts a phone clock that is 30 seconds off, not more", () => {
+    const now = 3_000_000;
+    for (const off of [-1, 0, 1]) expect(matchStep(secret, codeAt(secret, 100 + off), now)).toBe(100 + off);
+    for (const off of [-2, 2]) expect(matchStep(secret, codeAt(secret, 100 + off), now)).toBeNull();
+    for (const bad of ["", "28708", "2870822", "abcdef"]) expect(matchStep(secret, bad, now)).toBeNull();
+  });
+  it("writes the key the way the app reads it", () => {
+    expect(base32(secret)).toBe("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ");
+  });
+  it("makes backup codes that work with or without dashes, and leaves a password alone", () => {
+    const code = newBackupCode();
+    expect(code).toMatch(/^[A-Z2-7]{20}$/);
+    expect(newBackupCode()).not.toBe(code);
+    expect(tidyPassword(inFours(code).toLowerCase())).toBe(code);
+    expect(tidyPassword("57se-0236-kd36-1by8-cset")).toBe("57SEO236KD36IBYBCSET");
+    expect(tidyPassword("my old-password 1")).toBe("my old-password 1");
+  });
 });

@@ -20,7 +20,18 @@ Teacher pages are at `/admin`.
    insert into public.admins (user_id) values ('PASTE-USER-ID-HERE');
    ```
 
-A login that is not in the `admins` table has no access to anything. To change your password, use the **Password** page in the teacher area.
+A login that is not in the `admins` table has no access to anything.
+
+### Log in with your phone
+
+Open **Login** in the teacher area, type your current password, and scan the QR code with Google Authenticator. From then on:
+
+- You log in with the 6-digit code from the app. There is no email and no password to remember.
+- The old password stops working. You get a **backup code** once: write it down and keep it at home. It logs you in when you do not have your phone.
+- After 5 wrong codes, new computers have to wait 15 minutes, then longer each time. Computers you have used before are counted separately, so students cannot lock you out of them.
+- New phone or lost backup code? Connect again on the same page.
+
+If both the phone and the backup code are lost: delete your row in the `teacher_app` table in Supabase, and set a new password for your user with `auth.admin.updateUserById` or in **Authentication > Users**.
 
 ### Before the first real test
 
@@ -58,7 +69,7 @@ A website cannot see a second phone, a book or whispering, and it cannot lock th
 
 The **Students** page shows every PIN and updates by itself when one is reset. Use **Hide PINs** before you share your screen or use a projector. The backup file does not contain PINs.
 
-PINs are encrypted in the database with `PIN_ENCRYPTION_KEY`, which is only in the server settings. Keep that key: without it, logging in still works, but PINs cannot be shown until they are reset.
+PINs are encrypted in the database with `PIN_ENCRYPTION_KEY`, which is only in the server settings. Keep that key: without it, students can still log in, but PINs cannot be shown until they are reset, and you need your backup code to log in.
 
 ### Every week
 
@@ -78,7 +89,7 @@ Save it as `public/logo.png` and deploy again.
 
 ## Practice and live mode
 
-The site is live: `KIS8_ENV=live` in Vercel and in `.env.local`. In this mode the seed, browser and load tests refuse to run, so they cannot touch real marks.
+The site is live: `KIS8_ENV=live` in Vercel and in `.env.local`. In this mode the browser tests refuse to run, so they cannot touch real marks.
 
 To test big changes, use a separate Supabase project with `KIS8_ENV=test`, which shows a "Practice version" banner on every page.
 
@@ -109,11 +120,8 @@ npm run check:public-key
 |---|---|
 | `npm test` | Logic and database tests, on a small PostgreSQL inside the test |
 | `npm run build`, then `npm run test:e2e` | Browser tests in Microsoft Edge. Needs `KIS8_ENV=test` |
-| `npm run load-test -- https://site` | 40 students take a test together. Needs `KIS8_ENV=test` |
 | `npm run typecheck`, `npm run lint` | Check the code |
 | `npm run check:public-key` | Proves the public key cannot read or write any table |
 | `npm run import:lessons` | Puts the lessons of the `lessons` folder into the database in `.env.local`. The folder stays out of Git |
-| `npm run seed:test` | Adds 6 invented students and a sample test. Needs `KIS8_ENV=test` |
-| `npm run clear:sample` | Removes that sample data |
 
 Database changes go in `supabase/migrations`. Students' browsers never talk to the database: every student request goes through server code that takes the student from the signed cookie.

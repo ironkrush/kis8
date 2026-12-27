@@ -11,7 +11,7 @@ const LINKS = [
   ["/admin/lessons", "Lessons", BookOpen],
   ["/admin/tests", "Tests", FileText],
   ["/admin/students", "Students", UsersRound],
-  ["/admin/account", "Password", KeyRound],
+  ["/admin/account", "Login", KeyRound],
 ] as const;
 
 export function AdminNav() {

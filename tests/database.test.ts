@@ -4,6 +4,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { newDatabase } from "./new-database";
 
 const tables = ["admins", "students", "chapters", "tests", "questions", "test_access", "attempt_grants", "attempts", "answers", "student_pins", "attempt_leaves", "lessons", "lesson_access", "lesson_progress"];
+// The teacher's login: not even a signed-in admin can read these.
+const serverOnly = ["teacher_app", "teacher_tries"];
 const adminId = "00000000-0000-0000-0000-00000000000a";
 const strangerId = "00000000-0000-0000-0000-00000000000b";
 const hash = "$2b$10$notarealhashjustfortests";
@@ -48,10 +50,24 @@ describe("access", () => {
   it("covers every table, all with row level security", async () => {
     const { rows } = await db.query<{ relname: string; relrowsecurity: boolean }>(
       "select relname, relrowsecurity from pg_class where relkind = 'r' and relnamespace = 'public'::regnamespace");
-    expect(rows.map((r) => r.relname).sort()).toEqual([...tables].sort());
+    expect(rows.map((r) => r.relname).sort()).toEqual([...tables, ...serverOnly].sort());
     expect(rows.every((r) => r.relrowsecurity)).toBe(true);
   });
 
+  it.each(serverOnly)("only the server can read %s", async (t) => {
+    await expect(as("anon", `select * from ${t}`)).rejects.toThrow(/permission denied/);
+    await expect(as("authenticated", `select * from ${t}`, adminId)).rejects.toThrow(/permission denied/);
+  });
+  it("teacher codes: 5 wrong tries lock for 15 minutes, then 30, and only that computer", async () => {
+    const tryIt = async (d: string) => (await db.query<{ n: number }>("select teacher_try($1) n", [d])).rows[0].n;
+    for (let i = 0; i < 5; i++) expect(await tryIt("new")).toBe(0);
+    expect(await tryIt("new")).toBeGreaterThan(890);
+    expect(await tryIt("known")).toBe(0);
+    await db.query("update teacher_tries set locked_until = now() - interval '1 second' where device = 'new'");
+    for (let i = 0; i < 5; i++) expect(await tryIt("new")).toBe(0);
+    expect(await tryIt("new")).toBeGreaterThan(1790);
+    await db.query("truncate teacher_tries");
+  });
   it.each(tables)("public key can do nothing with %s", async (t) => {
     for (const sql of [`select * from ${t}`, `insert into ${t} default values`, `delete from ${t}`, `truncate ${t} cascade`])
       await expect(as("anon", sql)).rejects.toThrow(/permission denied/);

@@ -24,7 +24,7 @@ export async function authClient() {
   });
 }
 
-export async function isAdmin(userId: string) {
+async function isAdmin(userId: string) {
   const row = must(await serviceClient().from("admins").select("user_id").eq("user_id", userId).maybeSingle());
   return Boolean(row);
 }
@@ -57,8 +57,7 @@ export async function listChapters(): Promise<ChapterWithTests[]> {
   );
 }
 
-export const SECTIONS = ["A", "B", "C"] as const;
-export const asSection = (v: unknown) => (SECTIONS as readonly unknown[]).includes(v) ? (v as string) : null;
+export const asSection = (v: unknown) => (["A", "B", "C"].includes(v as string) ? (v as string) : null);
 
 export const formatDate = (iso: string) =>
   new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" });

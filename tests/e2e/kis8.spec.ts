@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
+import { codeAt, stepAt } from "../../src/lib/totp";
 
 process.loadEnvFile(".env.local");
 if (process.env.KIS8_ENV !== "test") throw new Error("Browser tests must never run on the live database.");
@@ -9,8 +10,7 @@ if (process.env.KIS8_ENV !== "test") throw new Error("Browser tests must never r
 const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, {
   auth: { persistSession: false },
 });
-// Typed without an ending, the way a short login is.
-const email = `e2e-${randomBytes(4).toString("hex")}@example`;
+const email = `e2e-${randomBytes(4).toString("hex")}@example.invalid`;
 const password = randomBytes(18).toString("base64url");
 const CHAPTER = 98;
 const ROLLS = [901, 902, 903];
@@ -50,6 +50,7 @@ async function cleanUp() {
     await db.from("attempts").delete().eq("test_id", t.id);
     await db.from("tests").delete().eq("id", t.id);
   }
+  await db.from("teacher_tries").delete().neq("device", "");
   await db.from("lessons").delete().eq("slug", LESSON.slug);
   await db.from("chapters").delete().eq("number", CHAPTER);
   await db.from("students").delete().in("roll_no", [...ROLLS, 904]);
@@ -78,7 +79,7 @@ const goAway = (page: Page, away: boolean) =>
 test.describe.configure({ mode: "serial" });
 test.beforeAll(async ({ browser }) => {
   await cleanUp();
-  const { data, error } = await db.auth.admin.createUser({ email: `${email}.invalid`, password, email_confirm: true });
+  const { data, error } = await db.auth.admin.createUser({ email, password, email_confirm: true });
   if (error) throw error;
   adminId = data.user.id;
   admin = await (await browser.newContext({ viewport: { width: 1366, height: 768 } })).newPage();
@@ -93,12 +94,10 @@ test("only a listed admin can enter the teacher pages", async ({ request }) => {
   await expect(admin).toHaveURL(/\/admin\/login/);
   for (const path of ["dashboard", "marks", "backup"]) expect((await request.get(`/api/admin/${path}`)).status()).toBe(401);
   expect((await request.get("/api/cron/daily")).status()).toBe(401);
-  await admin.getByLabel("Email").fill(email);
   await admin.getByLabel("Password").fill(password);
   await admin.getByRole("button", { name: "Log in" }).click();
-  await expect(admin.getByText("This account is not an admin")).toBeVisible();
+  await expect(admin.getByText("That password is not correct.")).toBeVisible();
   await db.from("admins").insert({ user_id: adminId });
-  await admin.getByLabel("Email").fill(email);
   await admin.getByLabel("Password").fill(password);
   await admin.getByRole("button", { name: "Log in" }).click();
   await expect(admin.getByRole("heading", { name: "Dashboard" })).toBeVisible();
@@ -510,25 +509,80 @@ test("the fair play page, and showing the answers to a section", async () => {
   await shot(asha, "result");
 });
 
-test("the teacher can change the password, but only with the current one", async ({ browser }) => {
-  const next = randomBytes(18).toString("base64url");
+test("the teacher connects an authenticator app, which replaces the password", async ({ browser }) => {
+  const elsewhere = await (await browser.newContext()).newPage();
+  await elsewhere.goto("/admin/login");
+  await elsewhere.getByLabel("Password").fill(password);
+  await elsewhere.getByRole("button", { name: "Log in" }).click();
+  await expect(elsewhere.getByRole("heading", { name: "Dashboard" })).toBeVisible();
   await admin.goto("/admin/account");
-  const change = async (current: string) => {
-    await admin.getByLabel("Current password").fill(current);
-    await admin.getByLabel("New password", { exact: true }).fill(next);
-    await admin.getByLabel("New password again").fill(next);
-    await admin.getByRole("button", { name: "Change password" }).click();
+  const proof = async (value: string) => {
+    await admin.getByLabel("Your current password").fill(value);
+    await admin.getByRole("button", { name: "Connect my phone" }).click();
   };
-  await change("wrong-password");
-  await expect(admin.getByText("The current password is not correct.")).toBeVisible();
-  await change(password);
-  await expect(admin.getByText("Password changed.")).toBeVisible();
-  const page = await (await browser.newContext()).newPage();
-  await page.goto("/admin/login");
-  for (const [p, seen] of [[password, "Email or password is not correct."], [next, "Dashboard"]] as const) {
-    await page.getByLabel("Email").fill(email);
-    await page.getByLabel("Password").fill(p);
-    await page.getByRole("button", { name: "Log in" }).click();
-    await expect(page.getByText(seen).first()).toBeVisible();
+  await proof("wrong-password");
+  await expect(admin.getByText("That password is not correct.")).toBeVisible();
+  await proof(password);
+  await expect(admin.getByRole("img", { name: /QR code/ })).toBeVisible();
+  await shot(admin, "authenticator");
+  const key = (await admin.getByTestId("setup-key").textContent())!.replace(/\s/g, "");
+  const bits = [...key].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
+  const secret = Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
+  const step = stepAt();
+  const wrong = String((Number(codeAt(secret, step)) + 1) % 1_000_000).padStart(6, "0");
+  await admin.getByLabel("6-digit code").fill(wrong); // sends itself after the sixth digit
+  await expect(admin.getByText("That code is not correct.")).toBeVisible();
+  await admin.getByLabel("6-digit code").fill(codeAt(secret, step));
+  const backup = await admin.getByTestId("backup").innerText();
+  expect(backup).toMatch(/^([A-Z2-7]{4}-){4}[A-Z2-7]{4}$/);
+  await shot(admin, "backup-code");
+  await admin.goto("/admin"); // still logged in
+  await expect(admin.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await elsewhere.goto("/admin"); // every other computer is logged out
+  await expect(elsewhere).toHaveURL(/login/);
+  const { data: row } = await db.from("teacher_app").select("secret_cipher").eq("user_id", adminId).single();
+  expect(row!.secret_cipher).not.toContain(key);
+
+  const visit = async () => {
+    const page = await (await browser.newContext()).newPage();
+    await page.goto("/admin/login");
+    return page;
+  };
+  const type = async (page: Page, code: string) => page.getByLabel("6-digit code").fill(code);
+  const usePassword = async (page: Page, value: string) => {
+    if (!(await page.getByLabel("Backup code").isVisible())) await page.getByText("I don't have my phone").click();
+    await page.getByLabel("Backup code").fill(value);
+    await page.getByRole("button", { name: "Log in with backup code" }).click();
+  };
+
+  // A code works once: the one used for connecting is refused, the next one is accepted, and then refused too.
+  const next = codeAt(secret, step + 1);
+  const phone = await visit();
+  await shot(phone, "teacher-login");
+  await type(phone, codeAt(secret, step));
+  await expect(phone.getByText("it was used already")).toBeVisible();
+  await type(phone, next);
+  await expect(phone.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  const other = await visit();
+  await type(other, next);
+  await expect(other.getByText("it was used already")).toBeVisible();
+
+  // Someone else guesses until new computers are locked. The teacher's own computer and the backup code still work.
+  for (let i = 0; i < 4; i++) {
+    await other.reload();
+    await type(other, wrong);
+    await expect(other.getByText("it was used already")).toBeVisible();
   }
+  await other.reload();
+  await type(other, wrong);
+  await expect(other.getByText("Too many wrong tries. Wait 15 minutes.")).toBeVisible();
+  await phone.getByRole("button", { name: "Log out" }).click();
+  await expect(phone).toHaveURL(/login/);
+  await type(phone, wrong);
+  await expect(phone.getByText("it was used already")).toBeVisible();
+  await expect(phone.getByText("Too many")).toHaveCount(0);
+  await usePassword(other, password);
+  await expect(other.getByText("That backup code is not correct.")).toBeVisible();
+  await usePassword(other, backup.toLowerCase());
+  await expect(other.getByRole("heading", { name: "Dashboard" })).toBeVisible();
 });

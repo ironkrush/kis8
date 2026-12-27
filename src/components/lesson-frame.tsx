@@ -74,6 +74,8 @@ export function LessonFrame({ id, title, back, src, track }: { id: string; title
     const look = () => document.visibilityState === "visible" && void save();
     const leave = () => waiting && void save(true);
     window.addEventListener("message", onMessage);
+    // "*" because the lesson runs in a sandbox and has no address of its own. The question holds nothing private.
+    frame.current?.contentWindow?.postMessage({ kizbo: "ask" }, "*");
     document.addEventListener("visibilitychange", look);
     window.addEventListener("pagehide", leave);
     const timer = setInterval(look, 20_000);
@@ -103,7 +105,7 @@ export function LessonFrame({ id, title, back, src, track }: { id: string; title
   }
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-paper">
-      <header className="flex items-center gap-3 border-b border-line bg-paper px-2 sm:px-4">
+      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-paper px-2 sm:px-4">
         <Link href={back} className="link shrink-0">
           <ArrowLeft aria-hidden className="size-4" /> {track ? "Chapters" : "Lessons"}
         </Link>

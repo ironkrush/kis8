@@ -54,6 +54,11 @@
     parent.postMessage(message, location.origin);
   }
 
+  // The page around the lesson asks when it is ready, in case the lesson was faster.
+  addEventListener("message", (e) => {
+    if (e.source === parent && e.data?.kizbo === "ask") send();
+  });
+
   /** Lessons with a map of topics, where each topic has steps. */
   function topics() {
     const parts = all(".ep");
@@ -111,32 +116,68 @@
     };
   }
 
+  /**
+   * Holds the place in a lesson that scrolls. While a page loads it may have no size yet, and when its size
+   * changes, the same scroll distance is a different place. So go to the student's part again each time,
+   * until they touch the page, and after that when a phone is turned.
+   */
+  function follow(target, at, go) {
+    let place = Number(start.spot) || 0;
+    let touched = false;
+    let width = innerWidth;
+    const back = () => place && go(place);
+    back();
+    new ResizeObserver(() => touched || back()).observe(document.body);
+    for (const type of ["pointerdown", "touchstart", "wheel", "keydown"])
+      addEventListener(type, () => (touched = true), { capture: true, passive: true });
+    addEventListener("resize", () => {
+      // The keyboard of a phone changes only the height: leave the page alone then.
+      if (!touched || innerWidth !== width) back();
+      width = innerWidth;
+    });
+    target.addEventListener(
+      "scroll",
+      () => {
+        place = at();
+        later();
+      },
+      { passive: true },
+    );
+    return () => place;
+  }
+
   /** The Python lesson: slides side by side. */
   function slides() {
     const deck = document.getElementById("deck");
     const parts = all(".slide", deck);
-    const at = () => Math.min(parts.length - 1, Math.max(0, Math.round(deck.scrollLeft / Math.max(1, deck.clientWidth))));
-    if (Number(start.spot) > 0) window.__app?.go(Number(start.spot), false);
-    deck.addEventListener("scroll", later, { passive: true });
+    const last = (i) => Math.min(parts.length - 1, Math.max(0, i));
+    const place = follow(
+      deck,
+      () => last(Math.round(deck.scrollLeft / Math.max(1, deck.clientWidth))),
+      (i) => window.__app?.go(last(i), false),
+    );
     return {
       steps: new Set(parts.map((_, i) => String(i))),
-      now: () => ({ spot: String(at()), label: `Slide ${at() + 1}, ${parts[at()].dataset.title ?? ""}` }),
+      now: () => ({ spot: String(place()), label: `Slide ${place() + 1}, ${parts[place()].dataset.title ?? ""}` }),
     };
   }
 
   /** Notes: one long page with headings. A part counts once it has been in the middle of the screen. */
   function notes() {
     const parts = all("section").filter((s) => s.querySelector("h2"));
-    const at = () => {
-      const bottom = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
-      if (bottom && scrollY > 0) return parts.length - 1;
-      return Math.max(0, parts.findLastIndex((p) => p.getBoundingClientRect().top < innerHeight / 2));
-    };
-    if (Number(start.spot) > 0) parts[Number(start.spot)]?.scrollIntoView({ behavior: "instant" });
-    addEventListener("scroll", later, { passive: true });
+    const last = (i) => Math.min(parts.length - 1, Math.max(0, i));
+    const place = follow(
+      window,
+      () => {
+        const bottom = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+        if (bottom && scrollY > 0) return parts.length - 1;
+        return last(parts.findLastIndex((p) => p.getBoundingClientRect().top <= innerHeight / 2));
+      },
+      (i) => parts[last(i)].scrollIntoView({ behavior: "instant" }),
+    );
     return {
       steps: new Set(parts.map((_, i) => String(i))),
-      now: () => ({ spot: String(at()), label: parts[at()].querySelector("h2").textContent }),
+      now: () => ({ spot: String(last(place())), label: parts[last(place())].querySelector("h2").textContent }),
     };
   }
 

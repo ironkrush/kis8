@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-export const SESSION_MINUTES = 60;
+const SESSION_MINUTES = 60;
 export type StudentToken = { sid: string; ver: number; exp: number };
 
 const sign = (body: string, secret: string) => createHmac("sha256", secret).update(body).digest();

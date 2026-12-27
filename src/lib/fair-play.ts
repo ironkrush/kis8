@@ -1,6 +1,6 @@
 import type { Option } from "@/lib/types";
 
-export type Leave = { reason: string; left_at: string; away_ms: number; is_back: boolean; counted: boolean };
+type Leave = { reason: string; left_at: string; away_ms: number; is_back: boolean; counted: boolean };
 export type PlayAttempt = {
   id: string;
   student_id: string;
@@ -16,7 +16,7 @@ export type PlayAttempt = {
   answers: Record<string, string>;
   leaves: Leave[];
 };
-export type PlayQuestion = { id: string; position: number; prompt: string; correct: string; options: Option[] };
+type PlayQuestion = { id: string; position: number; prompt: string; correct: string; options: Option[] };
 export type FairPlay = { questions: PlayQuestion[]; attempts: PlayAttempt[] };
 export type Pair = { a: PlayAttempt; b: PlayAttempt; same: PlayQuestion[]; bothWrong: number };
 

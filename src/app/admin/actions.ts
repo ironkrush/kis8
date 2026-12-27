@@ -3,15 +3,17 @@ import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { encode } from "uqr";
 import { z } from "zod";
-import { authClient, isAdmin, requireAdmin } from "@/lib/admin";
-import { adminEmail } from "@/lib/admin-email";
+import { authClient, requireAdmin } from "@/lib/admin";
 import { checkStudents, type StudentRow } from "@/lib/csv";
 import { env } from "@/lib/env";
 import { generatePin } from "@/lib/pin";
-import { sealPin } from "@/lib/pin-box";
 import { questionFileSchema, toQuestionRow } from "@/lib/question-file";
+import { seal, unseal } from "@/lib/seal";
 import { must, rpc, serviceClient } from "@/lib/supabase/service";
+import { appSince, connectApp, isPasswordOf, loggedIn, openSession, openWithPassword, tooMany, whoHasCode } from "@/lib/teacher-login";
+import { base32, matchStep, newSecret } from "@/lib/totp";
 
 export type Reply = { ok?: string; error?: string };
 
@@ -25,42 +27,72 @@ const done = (ok: string): Reply => {
 
 // ------------------------------------------------------------ login
 
-export async function adminLogin(_: Reply, form: FormData): Promise<Reply> {
-  const input = z
-    .object({ email: z.string().max(200).transform(adminEmail).pipe(z.email()), password: z.string().min(1).max(200) })
-    .safeParse(Object.fromEntries(form));
-  if (!input.success) return { error: "Enter your email and password." };
-  const client = await authClient();
-  const { data, error } = await client.auth.signInWithPassword(input.data);
-  if (error?.status === 429) return { error: "Too many tries. Wait a few minutes." };
-  if (error || !data.user) return { error: "Email or password is not correct." };
-  if (!(await isAdmin(data.user.id))) {
-    await client.auth.signOut();
-    return { error: "This account is not an admin. Add its user ID to the admins table first." };
-  }
+const typed = (form: FormData, name: string) => String(form.get(name) ?? "").trim().slice(0, 200);
+const digits = (form: FormData) => typed(form, "code").replace(/\s/g, "");
+const WRONG_CODE = "That code is not correct, or it was used already. Wait for the next one.";
+
+export async function loginWithCode(_: Reply, form: FormData): Promise<Reply> {
+  const code = digits(form);
+  if (!/^\d{6}$/.test(code)) return { error: "Enter the 6 digits from your app." };
+  const wait = await tooMany();
+  if (wait) return { error: `${wait} Or use your backup code.` };
+  const userId = await whoHasCode(code);
+  if (!userId) return { error: WRONG_CODE };
+  await openSession(userId);
+  await loggedIn();
+  redirect("/admin");
+}
+
+export async function loginWithPassword(_: Reply, form: FormData): Promise<Reply> {
+  const password = typed(form, "password");
+  if (!password) return { error: "Type it in first." };
+  const app = await appSince();
+  // A backup code is too long to guess, so wrong tries by others never block it.
+  const wait = app ? null : await tooMany();
+  if (wait) return { error: wait };
+  const result = await openWithPassword(password);
+  if (result === "busy") return { error: "Too many tries. Wait a few minutes." };
+  if (result === "wrong") return { error: app ? "That backup code is not correct." : "That password is not correct." };
+  await loggedIn();
   redirect("/admin");
 }
 
 export async function adminLogout() {
-  await (await authClient()).auth.signOut();
+  await (await authClient()).auth.signOut({ scope: "local" });
   redirect("/admin/login");
 }
 
-export async function changePassword(_: Reply, form: FormData): Promise<Reply> {
-  await requireAdmin();
-  const input = z
-    .object({ current: z.string().min(1).max(200), next: z.string().min(12).max(72), again: z.string() })
-    .safeParse(Object.fromEntries(form));
-  if (!input.success) return { error: "The new password needs 12 to 72 characters." };
-  if (input.data.next !== input.data.again) return { error: "The two new passwords are not the same." };
-  const client = await authClient();
-  const { data } = await client.auth.getUser();
-  const check = await client.auth.signInWithPassword({ email: data.user?.email ?? "", password: input.data.current });
-  if (check.error) return { error: "The current password is not correct." };
-  const { error } = await client.auth.updateUser({ password: input.data.next });
-  if (error) return { error: "That password was not accepted. Try a longer or different one." };
-  await client.auth.signOut({ scope: "others" });
-  return { ok: "Password changed. Other devices have been logged out." };
+export type AppSetup = { error?: string; setup?: { path: string; size: number; key: string; sealed: string } };
+const setupSeal = (userId: string) => `teacher-setup:${userId}`;
+
+/** Shows a new QR code. Asks for proof first, so nobody can connect their own phone to a computer left open. */
+export async function startApp(_: AppSetup, form: FormData): Promise<AppSetup> {
+  const { id: userId } = await requireAdmin();
+  const proof = typed(form, "proof");
+  const wait = await tooMany();
+  if (wait) return { error: wait };
+  const code = proof.replace(/\s/g, "");
+  const connected = await appSince(userId);
+  const ok = connected && /^\d{6}$/.test(code) ? await whoHasCode(code, userId) : await isPasswordOf(userId, proof);
+  if (!ok) return { error: connected ? "That code is not correct, or it was used already." : "That password is not correct." };
+  await loggedIn();
+  const secret = newSecret();
+  const key = base32(secret);
+  const { data, size } = encode(`otpauth://totp/Kizbo:Teacher?secret=${key}&issuer=Kizbo`, { border: 2 });
+  const path = data.flatMap((row, y) => row.flatMap((dark, x) => (dark ? [`M${x} ${y}h1v1h-1z`] : []))).join("");
+  const sealed = seal(`${Date.now() + 15 * 60_000}.${secret.toString("base64url")}`, setupSeal(userId), env().PIN_ENCRYPTION_KEY);
+  return { setup: { path, size, key: key.match(/.{4}/g)!.join(" "), sealed } };
+}
+
+/** The app is connected only after it has shown a correct code. */
+export async function finishApp(_: { error?: string; backup?: string }, form: FormData): Promise<{ error?: string; backup?: string }> {
+  const { id: userId } = await requireAdmin();
+  const [until, secret] = (unseal(typed(form, "sealed"), setupSeal(userId), env().PIN_ENCRYPTION_KEY) ?? "").split(".");
+  if (!secret || Number(until) < Date.now()) return { error: "This took too long. Load the page again and start over." };
+  const bytes = Buffer.from(secret, "base64url");
+  const step = matchStep(bytes, digits(form));
+  if (!step) return { error: "That code is not correct. Check that you scanned this QR code, then type the newest code." };
+  return { backup: await connectApp(userId, bytes, step) };
 }
 
 // ------------------------------------------------------------ students
@@ -70,7 +102,7 @@ const newPins = (ids: string[]) =>
   Promise.all(
     ids.map(async (id) => {
       const pin = generatePin();
-      return { id, pin_hash: await bcrypt.hash(pin, 10), pin_cipher: sealPin(pin, id, env().PIN_ENCRYPTION_KEY) };
+      return { id, pin_hash: await bcrypt.hash(pin, 10), pin_cipher: seal(pin, id, env().PIN_ENCRYPTION_KEY) };
     }),
   );
 

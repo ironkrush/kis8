@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const OPTION_IDS = ["a", "b", "c", "d"] as const;
+const OPTION_IDS = ["a", "b", "c", "d"] as const;
 
 const question = z
   .object({

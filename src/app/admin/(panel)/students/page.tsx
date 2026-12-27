@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { Students } from "@/components/admin/students";
 import { asSection, requireAdmin } from "@/lib/admin";
 import { env } from "@/lib/env";
-import { openPin } from "@/lib/pin-box";
+import { unseal } from "@/lib/seal";
 import { must, serviceClient } from "@/lib/supabase/service";
 
 async function load(section: string) {
@@ -20,7 +20,7 @@ async function load(section: string) {
     return {
       ...s,
       locked: locked_until !== null && Date.parse(locked_until) > now,
-      pin: sealed ? openPin(sealed, s.id, env().PIN_ENCRYPTION_KEY) : null,
+      pin: sealed ? unseal(sealed, s.id, env().PIN_ENCRYPTION_KEY) : null,
     };
   });
 }
