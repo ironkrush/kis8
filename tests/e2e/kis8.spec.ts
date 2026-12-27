@@ -37,6 +37,12 @@ const file = {
   ],
 };
 
+const LESSON = {
+  slug: "ch98-browser-test",
+  title: "Browser test lesson",
+  html: `<!doctype html><html><head><title>L</title></head><body>${[1, 2, 3].map((n) => `<section style="height:120vh"><h2>Part ${n}</h2></section>`).join("")}</body></html>`,
+};
+
 async function cleanUp() {
   const { data: chapter } = await db.from("chapters").select("id").eq("number", CHAPTER).maybeSingle();
   const { data: tests } = await db.from("tests").select("id").eq("chapter_id", chapter?.id ?? "00000000-0000-0000-0000-000000000000");
@@ -44,8 +50,9 @@ async function cleanUp() {
     await db.from("attempts").delete().eq("test_id", t.id);
     await db.from("tests").delete().eq("id", t.id);
   }
+  await db.from("lessons").delete().eq("slug", LESSON.slug);
   await db.from("chapters").delete().eq("number", CHAPTER);
-  await db.from("students").delete().in("roll_no", ROLLS);
+  await db.from("students").delete().in("roll_no", [...ROLLS, 904]);
 }
 async function login(browser: Browser, roll: number, pin: string, viewport = { width: 1366, height: 768 }) {
   const page = await (await browser.newContext({ viewport })).newPage();
@@ -155,6 +162,62 @@ test("questions are imported as a draft, published and opened", async ({ browser
   await expect(row.getByRole("button", { name: /^Open/ })).toBeVisible();
   await admin.getByRole("button", { name: "Show answers" }).click();
   await shot(admin, "test-controls");
+});
+
+test("a lesson is saved, opens at the same place, locks during a test, and can be hidden", async ({ browser }) => {
+  const { data: chapter } = await db.from("chapters").select("id").eq("number", CHAPTER).single();
+  const { data: lesson, error } = await db.from("lessons").insert({ ...LESSON, chapter_id: chapter!.id, position: 1 }).select("id").single();
+  if (error) throw error;
+  const { data: asha } = await db.from("students").select("pin_hash").eq("section", "B").eq("roll_no", 901).single();
+  const { data: dev } = await db.from("students").insert({ section: "B", roll_no: 904, name: "Dev Test", pin_hash: asha!.pin_hash }).select("id").single();
+  const url = `/lesson/${lesson!.id}`;
+  expect((await (await browser.newContext()).request.get(`/api/lessons/${lesson!.id}/view`)).status()).toBe(401);
+
+  const first = await login(browser, 904, pins[901]);
+  await first.getByRole("link", { name: /Browser test lesson/ }).click();
+  await expect(first.getByText("33% opened")).toBeVisible();
+  await first.frameLocator("iframe").getByRole("heading", { name: "Part 2" }).evaluate((h) => h.scrollIntoView());
+  await expect(first.getByText("67% opened")).toBeVisible();
+  await expect
+    .poll(async () => (await db.from("lesson_progress").select("label").eq("student_id", dev!.id).single()).data?.label)
+    .toBe("Part 2");
+  await first.context().close();
+
+  // Another computer: the same place.
+  const second = await login(browser, 904, pins[901], { width: 390, height: 780 });
+  await expect(second.getByText("Continue where you left off")).toBeVisible();
+  await second.getByRole("link", { name: /Continue where you left off/ }).click();
+  await expect(second.frameLocator("iframe").getByRole("heading", { name: "Part 2" })).toBeInViewport();
+  await second.frameLocator("iframe").getByRole("heading", { name: "Part 3" }).evaluate((h) => h.scrollIntoView());
+  await expect(second.getByText("100% opened")).toBeVisible();
+
+  await admin.goto(`/admin/lessons?section=B&lesson=${lesson!.id}`);
+  await expect(admin.getByRole("row").filter({ hasText: "Dev Test" })).toContainText("Finished");
+  await expect(admin.getByRole("row").filter({ hasText: "Asha Test" })).toContainText("Not started");
+
+  // A test starts in another tab: the open lesson closes, and no lesson opens until the test is over.
+  const other = await second.context().newPage();
+  await other.goto(`/test/${testId}`);
+  await other.getByRole("button", { name: "Start the test" }).click();
+  await expect(other.getByText("Question 1 of 4").first()).toBeVisible();
+  await goAway(second, false);
+  await expect(second.getByText("Lessons are locked during a test")).toBeVisible();
+  expect((await second.request.get(`/api/lessons/${lesson!.id}/view`)).status()).not.toBe(200);
+  await second.goto(url);
+  await expect(second.locator("iframe")).toHaveCount(0);
+  await other.close();
+  await db.from("attempts").delete().eq("student_id", dev!.id);
+  await second.goto(url);
+  await expect(second.frameLocator("iframe").getByRole("heading", { name: "Part 3" })).toBeInViewport();
+
+  await admin.getByRole("button", { name: "Browser test lesson: shown to 8-B" }).click();
+  await expect(admin.getByRole("button", { name: "Browser test lesson: hidden from 8-B" })).toBeVisible();
+  await goAway(second, false);
+  await expect(second.getByText("This lesson is not open for your section now")).toBeVisible();
+  await admin.getByRole("link", { name: "Teach: Browser test lesson" }).click();
+  await expect(admin.frameLocator("iframe").getByRole("heading", { name: "Part 1" })).toBeVisible();
+  await second.context().close();
+  await db.from("students").delete().eq("id", dev!.id);
 });
 
 test("a student takes the test: no leaks, saves, survives refresh and lost network", async ({ browser }) => {

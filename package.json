@@ -10,6 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "seed:test": "node --env-file=.env.local --experimental-strip-types scripts/seed-test.ts",
+    "import:lessons": "node --env-file=.env.local --experimental-strip-types scripts/import-lessons.ts",
     "check:public-key": "node --env-file=.env.local --experimental-strip-types scripts/check-public-key.ts",
     "test:e2e": "playwright test",
     "load-test": "node --env-file=.env.local --experimental-strip-types scripts/load-test.ts",

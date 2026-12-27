@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The Python engine of a lesson, as published by its makers.
+    "public/lesson-files/skulpt*.js",
   ]),
 ]);
 

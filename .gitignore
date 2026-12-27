@@ -53,5 +53,6 @@ next-env.d.ts
 
 # real question files contain the answers, and this repo is public
 /questions
+/lessons
 chapter-*.json
 *.local.*

@@ -1,0 +1,107 @@
+/* Small screens only: nothing here changes what a lesson says. */
+.hero .meet {
+  min-width: 0;
+}
+.hero .meet .bubble {
+  min-width: 0;
+}
+/* Wide code or a wide table slides inside its own box and never makes the page wider than the screen. */
+.row > *,
+.lab > *,
+.grid2 > *,
+.topbar .brand > div {
+  min-width: 0;
+}
+@media (max-width: 1250px) {
+  .shell > main .hero {
+    grid-template-columns: 1fr;
+  }
+  .hero .meet {
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 1050px) and (min-width: 901px) {
+  .shell {
+    grid-template-columns: 14rem 1fr !important;
+  }
+}
+/* The topic map becomes one row that slides sideways. */
+@media (max-width: 900px) {
+  .shell > .map {
+    padding: 0.6rem;
+    min-width: 0;
+  }
+  .shell > .map h2,
+  .shell > .map .hint,
+  .shell > .map ol::before {
+    display: none;
+  }
+  .shell > .map ol {
+    display: flex;
+    gap: 0.3rem;
+    overflow-x: auto;
+    padding: 0.2rem 0.4rem 0.5rem 0;
+  }
+  .shell > .map li {
+    flex: none;
+  }
+  .shell > .map li:not(.on) button > span:last-child {
+    display: none;
+  }
+  .shell > .map li.on button {
+    padding-right: 0.8rem;
+  }
+  .shell > .map .progress {
+    margin-top: 0.3rem;
+  }
+}
+@media (max-width: 600px) {
+  html:has(.shell) {
+    font-size: calc(16px * var(--scale, 1));
+  }
+  .shell {
+    padding: 0.7rem !important;
+    gap: 0.9rem !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .topbar {
+    gap: 0.4rem !important;
+    padding: 0.45rem 0.6rem !important;
+  }
+  .topbar .brand svg,
+  .topbar .brand small,
+  .topbar #zoomOut,
+  .topbar #zoomIn,
+  .topbar #full {
+    display: none;
+  }
+  .shell .card {
+    padding: 1rem;
+  }
+  .shell .hero {
+    padding: 1.1rem;
+  }
+  .shell .hero .meet .char {
+    width: 5.2rem;
+    height: 6.2rem;
+  }
+  .shell .comic {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shell .opts,
+  .shell .grid2,
+  .shell .vs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shell .steps {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 0 0.3rem 0.4rem 0;
+  }
+  .shell .steps button {
+    flex: none;
+  }
+  .shell .ep-head {
+    align-items: flex-start;
+  }
+}

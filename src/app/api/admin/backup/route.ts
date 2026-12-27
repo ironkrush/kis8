@@ -4,7 +4,7 @@ import { must, rpc, serviceClient } from "@/lib/supabase/service";
 
 export const maxDuration = 60;
 
-// Table, columns, and the order that keeps pages from overlapping. PIN hashes are left out.
+// Table, columns, and the order that keeps pages from overlapping. PIN hashes and the lesson pages are left out.
 const TABLES: [string, string, string[]][] = [
   ["students", "id, name, section, roll_no, active, created_at", ["id"]],
   ["chapters", "*", ["id"]],
@@ -14,6 +14,9 @@ const TABLES: [string, string, string[]][] = [
   ["attempt_grants", "*", ["student_id", "test_id"]],
   ["attempts", "*", ["id"]],
   ["attempt_leaves", "*", ["attempt_id", "id"]],
+  ["lessons", "id, chapter_id, slug, title, position, updated_at", ["id"]],
+  ["lesson_access", "*", ["lesson_id", "section"]],
+  ["lesson_progress", "*", ["student_id", "lesson_id"]],
   ["answers", "*", ["attempt_id", "question_id"]],
 ];
 const PAGE = 1000;

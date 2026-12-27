@@ -31,6 +31,16 @@ A login that is not in the `admins` table has no access to anything. To change y
 
 The order of the questions depends on the roll number. In a test of 15 questions, two students of the same section have the same question under the same number only if their rolls are 15, 30, ... apart. So seat students in roll number order, and keep rolls 1 and 16 away from each other.
 
+### Lessons
+
+Students find the lessons under **Learn** in each chapter, next to the tests. **Continue where you left off** opens the last place, also on another computer or phone.
+
+- The **Lessons** page opens any lesson for teaching (**Teach**, then **Full screen**) and shows or hides it for each section.
+- **Progress** on the same page lists who has not started, how far each student has got, and where they stopped. It shows what was opened, not what was understood.
+- While a student takes a test, their lessons are locked. They open again when the test is submitted.
+
+To add or change a lesson, put the HTML file in the `lessons` folder, list it in `lessons/list.json`, and run `npm run import:lessons`. Its chapter must exist already. Keep the same `slug` when you change a lesson, so students keep their place.
+
 ### Rules against cheating
 
 Use Microsoft Edge or Google Chrome on the school computers.
@@ -102,6 +112,7 @@ npm run check:public-key
 | `npm run load-test -- https://site` | 40 students take a test together. Needs `KIS8_ENV=test` |
 | `npm run typecheck`, `npm run lint` | Check the code |
 | `npm run check:public-key` | Proves the public key cannot read or write any table |
+| `npm run import:lessons` | Puts the lessons of the `lessons` folder into the database in `.env.local`. The folder stays out of Git |
 | `npm run seed:test` | Adds 6 invented students and a sample test. Needs `KIS8_ENV=test` |
 | `npm run clear:sample` | Removes that sample data |
 

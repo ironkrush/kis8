@@ -3,7 +3,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { newDatabase } from "./new-database";
 
-const tables = ["admins", "students", "chapters", "tests", "questions", "test_access", "attempt_grants", "attempts", "answers", "student_pins", "attempt_leaves"];
+const tables = ["admins", "students", "chapters", "tests", "questions", "test_access", "attempt_grants", "attempts", "answers", "student_pins", "attempt_leaves", "lessons", "lesson_access", "lesson_progress"];
 const adminId = "00000000-0000-0000-0000-00000000000a";
 const strangerId = "00000000-0000-0000-0000-00000000000b";
 const hash = "$2b$10$notarealhashjustfortests";
@@ -38,6 +38,9 @@ beforeAll(async () => {
     insert into attempt_leaves (attempt_id, id, reason) values ('${attempt}', '${attempt}', 'tab');
     insert into attempt_grants (student_id, test_id) values ('${student}', '${test}');
     insert into student_pins (student_id, pin_cipher) values ('${student}', 'v1.x')`);
+  const lesson = await one(`insert into lessons (chapter_id, slug, title, html) values ('${chapter}', 'l', 'L', '<p>') returning id`);
+  await db.exec(`insert into lesson_access values ('${lesson}', 'A', true);
+    insert into lesson_progress (student_id, lesson_id) values ('${student}', '${lesson}')`);
   ids = { student, test, question, attempt };
 });
 

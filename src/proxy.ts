@@ -18,12 +18,14 @@ export async function proxy(request: NextRequest) {
     "frame-ancestors 'none'",
   ].join("; ");
 
+  // A lesson page brings its own, different policy: see src/lib/lesson-page.ts.
+  const lesson = /^\/api\/(admin\/)?lessons\//.test(request.nextUrl.pathname);
   const forward = () => {
     const headers = new Headers(request.headers);
     headers.set("x-nonce", nonce);
     headers.set("Content-Security-Policy", csp);
     const next = NextResponse.next({ request: { headers } });
-    next.headers.set("Content-Security-Policy", csp);
+    if (!lesson) next.headers.set("Content-Security-Policy", csp);
     return next;
   };
   let response = forward();

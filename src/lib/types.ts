@@ -54,4 +54,23 @@ export type HomeTest = {
   attempts_left: number;
   attempts: { id: string; status: AttemptView["status"]; score: number | null; total: number | null }[];
 };
+export type HomeLesson = {
+  id: string;
+  title: string;
+  chapter_number: number;
+  chapter_title: string;
+  seen: number;
+  total: number;
+  label: string | null;
+  done: boolean;
+  opened_at: string | null;
+};
+export type StudentLessons = { locked: boolean; lessons: HomeLesson[] };
+
+export type LessonProgress = { seen: number; total: number; label: string | null; done: boolean; opened_at: string };
+export type AdminLessons = {
+  lessons: { id: string; title: string; chapter_number: number; chapter_title: string; visible: Record<string, boolean> }[];
+  students: { id: string; name: string; roll_no: number; progress: Record<string, LessonProgress> }[];
+};
+
 export type HomeChapter = { number: number; title: string; tests: HomeTest[] };

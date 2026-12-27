@@ -275,3 +275,12 @@ export async function changeAnswer(questionId: string, optionId: string): Promis
   });
   return done(`Correct answer changed. Marks checked again for ${changed} ${changed === 1 ? "attempt" : "attempts"}.`);
 }
+
+// ------------------------------------------------------------ lessons
+
+export async function showLesson(lessonId: string, to: string, visible: boolean): Promise<Reply> {
+  await requireAdmin();
+  const row = { lesson_id: id.parse(lessonId), section: section.parse(to), visible: z.boolean().parse(visible) };
+  const { error } = await serviceClient().from("lesson_access").upsert(row);
+  return error ? { error: FAILED } : done(visible ? `8-${row.section} can see it now.` : `Hidden from 8-${row.section}.`);
+}
