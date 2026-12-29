@@ -1,12 +1,10 @@
 "use client";
 import { ArrowDown, ArrowUp, Gauge, type LucideIcon, Radio, TriangleAlert, UsersRound } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
 import { allowContinue } from "@/app/admin/actions";
 import { ActionButton } from "@/components/admin/action-button";
 import { Bars } from "@/components/admin/bars";
-import { browserClient } from "@/lib/supabase/browser";
+import { useLive } from "@/components/admin/use-live";
 
 type Person = { id: string; name: string; section: string; roll_no: number; chapter_number: number; title: string };
 export type DashboardData = {
@@ -31,51 +29,7 @@ const left = (ms: number) => {
 const pct = (n: number | null) => (n === null ? "None yet" : `${n}%`);
 
 export function Dashboard({ initial, query }: { initial: DashboardData; query: string }) {
-  const router = useRouter();
-  const [data, setData] = useState(initial);
-  const [offline, setOffline] = useState(false);
-
-  useEffect(() => {
-    let stopped = false;
-    let busy = false;
-    let soon: ReturnType<typeof setTimeout> | undefined;
-    const refresh = async () => {
-      if (busy || document.visibilityState !== "visible") return;
-      busy = true;
-      try {
-        const res = await fetch(`/api/admin/dashboard?${query}`, { cache: "no-store" });
-        if (res.status === 401) return router.replace("/admin/login");
-        if (!res.ok) throw new Error();
-        const next = (await res.json()) as DashboardData;
-        if (!stopped) {
-          setData(next);
-          setOffline(false);
-        }
-      } catch {
-        if (!stopped) setOffline(true);
-      } finally {
-        busy = false;
-      }
-    };
-    // A start or submit shows at once. Answer counts and clocks refresh every 5 seconds.
-    const client = browserClient();
-    const channel = client
-      .channel("attempts")
-      .on("postgres_changes", { event: "*", schema: "public", table: "attempts" }, () => {
-        clearTimeout(soon);
-        soon = setTimeout(refresh, 300); // a whole class starting together causes one refresh, not 40
-      })
-      .subscribe();
-    const poll = setInterval(refresh, 5000);
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      stopped = true;
-      clearInterval(poll);
-      clearTimeout(soon);
-      document.removeEventListener("visibilitychange", refresh);
-      void client.removeChannel(channel);
-    };
-  }, [query, router]);
+  const { data, offline } = useLive(initial, () => `/api/admin/dashboard?${query}`, (next: DashboardData) => next);
 
   const tiles: [string, string, LucideIcon, string][] = [
     ["Students who attempted", `${data.attempted} of ${data.strength}`, UsersRound, "bg-violet-wash text-violet"],

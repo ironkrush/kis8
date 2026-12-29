@@ -23,7 +23,7 @@ import {
   previewStudents,
   type Reply,
   resetPins,
-  setActive,
+  setBlocked,
   unlockStudent,
 } from "@/app/admin/actions";
 import { ActionButton, ReplyNote } from "@/components/admin/action-button";
@@ -291,7 +291,7 @@ export function Students({ students, section }: { students: AdminStudent[]; sect
             </ActionButton>
           </div>
           <p className="px-4 pb-3 text-sm text-soft">
-            {students.filter((s) => s.active).length} active students in 8-{section}
+            {students.filter((s) => s.active).length} students in 8-{section} can log in
           </p>
           <ul>
             {shown.map((s) => (
@@ -306,7 +306,7 @@ export function Students({ students, section }: { students: AdminStudent[]; sect
                     <span className="min-w-44 flex-1 leading-tight">
                       <span className="sr-only">Roll {s.roll_no}. </span>
                       <strong>{s.name}</strong>
-                      {!s.active && <span className="chip ml-2 bg-wash text-soft">Inactive</span>}
+                      {!s.active && <span className="chip ml-2 bg-wash text-soft">Blocked</span>}
                       {s.locked && <span className="chip ml-2 bg-coral-wash text-coral">Locked</span>}
                       {s.locked && (
                         <ActionButton className="btn-small" action={unlockStudent.bind(null, s.id)}>
@@ -331,11 +331,11 @@ export function Students({ students, section }: { students: AdminStudent[]; sect
                       </button>
                       <ActionButton
                         className="btn-small"
-                        confirm={s.active ? `Deactivate ${s.name}? They cannot log in. Their marks are kept.` : undefined}
-                        action={setActive.bind(null, s.id, !s.active)}
+                        confirm={s.active ? `Block ${s.name}? They cannot log in, open lessons or take tests. Their marks are kept, and you can unblock them at any time.` : undefined}
+                        action={setBlocked.bind(null, [s.id], s.active)}
                       >
                         {s.active ? <UserX aria-hidden className="size-4" /> : <UserCheck aria-hidden className="size-4" />}
-                        {s.active ? "Deactivate" : "Activate"}
+                        {s.active ? "Block" : "Unblock"}
                       </ActionButton>
                     </span>
                   </div>

@@ -8,5 +8,5 @@ export default defineConfig({
   expect: { timeout: 12_000 },
   // Microsoft Edge comes with Windows, so no browser download is needed.
   use: { channel: "msedge", baseURL: "http://localhost:3123", trace: "retain-on-failure" },
-  webServer: { command: "npx next start -p 3123", url: "http://localhost:3123", reuseExistingServer: false },
+  webServer: { command: "npm run start -- -p 3123", url: "http://localhost:3123", reuseExistingServer: false },
 });

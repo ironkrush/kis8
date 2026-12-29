@@ -70,9 +70,9 @@ describe("login lock", () => {
     await db.query("select login_succeeded($1)", [s1]);
     for (let i = 0; i < 5; i++) expect((await tryLogin()).pin_hash).not.toBeNull();
   });
-  it("returns nothing for an unknown or inactive student", async () => {
+  it("returns nothing for an unknown student, and says when a student is blocked", async () => {
     await db.exec("update students set active = false where roll_no = 1");
-    expect(await tryLogin()).toBeUndefined();
+    expect(await tryLogin()).toMatchObject({ active: false }); // src/app/actions.ts refuses it, after checking the PIN
     expect((await db.query("select * from begin_login('C', 9)")).rows).toHaveLength(0);
   });
   it("a new PIN ends sessions and unlocks", async () => {

@@ -7,6 +7,7 @@ export const maxDuration = 60;
 // Table, columns, and the order that keeps pages from overlapping. PIN hashes and the lesson pages are left out.
 const TABLES: [string, string, string[]][] = [
   ["students", "id, name, section, roll_no, active, created_at", ["id"]],
+  ["student_seen", "*", ["student_id"]],
   ["chapters", "*", ["id"]],
   ["tests", "*", ["id"]],
   ["questions", "*", ["id"]],

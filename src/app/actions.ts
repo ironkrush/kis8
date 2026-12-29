@@ -24,7 +24,7 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
 
   const { section, roll, pin } = input.data;
   const [row] = await rpc<
-    { student_id: string; pin_hash: string | null; session_version: number; locked_until: string | null }[]
+    { student_id: string; pin_hash: string | null; session_version: number; locked_until: string | null; active: boolean }[]
   >("begin_login", { p_section: section, p_roll_no: roll });
 
   if (row?.locked_until) {
@@ -35,6 +35,9 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
   }
   const correct = await bcrypt.compare(pin, row?.pin_hash ?? DUMMY_HASH);
   if (!row || !correct) return { error: WRONG };
+
+  // Only someone with the right PIN learns this.
+  if (!row.active) return { error: "Your teacher has blocked this account. Please talk to your teacher." };
 
   await rpc("login_succeeded", { p_student: row.student_id });
   await setStudentSession(row.student_id, row.session_version);

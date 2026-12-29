@@ -23,7 +23,8 @@ export function LoginForm() {
                 type="radio"
                 name="section"
                 value={s}
-                checked={section === s}
+                // Not "checked": the form is cleared after a wrong PIN, and this keeps the section chosen.
+                defaultChecked={section === s}
                 onChange={() => setSection(s)}
                 className="sr-only"
               />

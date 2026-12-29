@@ -53,7 +53,7 @@ async function cleanUp() {
   await db.from("teacher_tries").delete().neq("device", "");
   await db.from("lessons").delete().eq("slug", LESSON.slug);
   await db.from("chapters").delete().eq("number", CHAPTER);
-  await db.from("students").delete().in("roll_no", [...ROLLS, 904]);
+  await db.from("students").delete().in("roll_no", [...ROLLS, 904, 905]);
 }
 async function login(browser: Browser, roll: number, pin: string, viewport = { width: 1366, height: 768 }) {
   const page = await (await browser.newContext({ viewport })).newPage();
@@ -507,6 +507,84 @@ test("the fair play page, and showing the answers to a section", async () => {
   await expect(asha.getByText("ZZSECRET").first()).toBeVisible();
   await expect(asha.getByText("(correct answer)")).toHaveCount(4);
   await shot(asha, "result");
+});
+
+test("the activity page: colours, live changes, blocking and unblocking", async ({ browser }) => {
+  const { data: asha } = await db.from("students").select("pin_hash").eq("section", "B").eq("roll_no", 901).single();
+  await db.from("students").insert([904, 905].map((roll_no, i) => ({ section: "B", roll_no, name: ["Dev Test", "Esha Test"][i], pin_hash: asha!.pin_hash })));
+  await admin.goto("/admin/activity");
+  await admin.getByRole("group", { name: "Section" }).getByRole("button", { name: "8-B" }).click();
+  const card = (name: string) => admin.getByTestId("student").filter({ hasText: name });
+  await expect(card("Asha Test")).toContainText(/\d+%/);
+  await expect(card("Dev Test")).toHaveAttribute("data-level", "new");
+  await expect(card("Dev Test")).toContainText("No activity");
+  // The teacher cleared Charu's warnings in the test before, so nothing is left. Two new ones show at once.
+  await expect(card("Charu Test")).not.toContainText("cheating");
+  const { data: charu } = await db.from("students").select("id").eq("section", "B").eq("roll_no", 903).single();
+  await db.from("attempts").update({ leave_count: 2, end_reason: null }).eq("student_id", charu!.id);
+  await expect(card("Charu Test")).toContainText("Left a test twice");
+  await expect(card("Charu Test")).toContainText("Check for cheating");
+  await shot(admin, "activity");
+
+  // Dev logs in elsewhere: the page notices without a reload.
+  const dev = await login(browser, 904, pins[901]);
+  await expect(dev).toHaveURL(/\/home/);
+  await expect(card("Dev Test")).toContainText("Online now");
+  await expect(card("Dev Test")).toContainText("opened nothing");
+
+  // Dev opens a test after the teacher chose everyone who has not started. Only Esha is blocked.
+  await admin.getByRole("group", { name: "Show" }).getByRole("button", { name: /Not started/ }).click();
+  await admin.getByRole("checkbox", { name: /Dev Test/ }).check();
+  await admin.getByRole("checkbox", { name: /Esha Test/ }).check();
+  const { data: lesson } = await db.from("lessons").select("id").eq("slug", LESSON.slug).single();
+  const { data: ids } = await db.from("students").select("id").eq("section", "B").eq("roll_no", 904).single();
+  await admin.route("**/api/admin/activity*", (r) => r.abort()); // the teacher's page is a moment behind
+  await db.from("lesson_access").delete().eq("lesson_id", lesson!.id); // hidden from 8-B by the lesson test
+  expect((await db.rpc("open_lesson", { p_student: ids!.id, p_lesson: lesson!.id })).data.result).toBe("ok");
+  await admin.getByRole("button", { name: "Block 2" }).click();
+  await expect(admin.getByRole("dialog")).toContainText("Dev Test");
+  await admin.unroute("**/api/admin/activity*");
+  await confirm(admin);
+  await expect(admin.getByText("1 student blocked. 1 left out")).toBeVisible();
+  await admin.getByRole("button", { name: /Everyone/ }).click();
+  await expect(card("Esha Test")).toHaveAttribute("data-level", "blocked");
+  await expect(card("Dev Test")).toHaveAttribute("data-level", "learning");
+
+  const esha = await login(browser, 905, pins[901]);
+  await expect(esha.getByText("Your teacher has blocked this account")).toBeVisible();
+  await admin.getByRole("checkbox", { name: /Dev Test/ }).check();
+  await admin.getByRole("button", { name: "Block 1" }).click();
+  await confirm(admin);
+  await expect(card("Dev Test")).toHaveAttribute("data-level", "blocked");
+  await dev.reload();
+  await expect(dev.getByRole("button", { name: "Start" })).toBeVisible(); // logged out at once
+  await admin.getByRole("checkbox", { name: /Esha Test/ }).check();
+  await admin.getByRole("button", { name: "Unblock 1" }).click();
+  await confirm(admin);
+  await expect(card("Esha Test")).toHaveAttribute("data-level", "new");
+  await esha.getByLabel("PIN").fill(pins[901]);
+  await esha.getByRole("button", { name: "Start" }).click();
+  await expect(esha).toHaveURL(/\/home/);
+  await admin.setViewportSize({ width: 390, height: 800 });
+  await shot(admin, "activity-phone");
+  expect(await admin.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await admin.setViewportSize({ width: 1366, height: 768 });
+});
+
+test("one button opens or locks a test for all sections", async () => {
+  await admin.goto("/admin/tests");
+  const test = admin.locator("li").filter({ hasText: "Browser test" });
+  const open = async () => (await db.from("test_access").select("is_open").eq("test_id", testId)).data!.filter((a) => a.is_open).length;
+  await test.getByRole("button", { name: /Open for all/ }).click();
+  const dialog = admin.getByRole("dialog"); // 8-B can see the answers from the test before
+  await expect(dialog).toContainText("8-B can see the answers");
+  await confirm(admin);
+  await expect(test.getByText("Open for: all sections")).toBeVisible();
+  expect(await open()).toBe(3);
+  await shot(admin, "tests");
+  await test.getByRole("button", { name: /Lock for all/ }).click();
+  await expect(test.getByText("Open for: nobody")).toBeVisible();
+  expect(await open()).toBe(0);
 });
 
 test("the teacher connects an authenticator app, which replaces the password", async ({ browser }) => {

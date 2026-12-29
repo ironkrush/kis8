@@ -42,6 +42,27 @@ If both the phone and the backup code are lost: delete your row in the `teacher_
 
 The order of the questions depends on the roll number. In a test of 15 questions, two students of the same section have the same question under the same number only if their rolls are 15, 30, ... apart. So seat students in roll number order, and keep rolls 1 and 16 away from each other.
 
+### Student activity
+
+The **Activity** page shows every student with a colour and updates by itself every 5 seconds. The buttons at the top show one group at a time.
+
+| Colour | Meaning |
+|---|---|
+| Green | Doing well: average 75% or more |
+| Yellow | Average: 40 to 74% |
+| Red | Needs help: below 40% |
+| Blue | Learning: opened lessons, no test finished yet |
+| Grey | Not started: no lesson and no test opened |
+| Black flag | Check for cheating: a test was stopped, or left twice, or the same wrong answers as the same neighbour in 3 tests, or two weaker signs together. The reasons are always listed. They are not proof |
+
+**Gone quiet** means nothing for 7 days. The average uses the best score in each finished test, so look at the number of tests too.
+
+To block students, tick them (or choose a group and **Select all shown**), then **Block**. They are logged out at once and cannot open lessons or tests. Marks are kept, and **Unblock** lets them back in with the same PIN. When you block the **Not started** group, anyone who has started in the meantime is left out.
+
+### Opening tests
+
+On the **Tests** page, **Open for all** opens a test for 8-A, 8-B and 8-C, and **Lock for all** locks it. Students who are already taking it can finish. Open the test itself to choose single sections.
+
 ### Lessons
 
 Students find the lessons under **Learn** in each chapter, next to the tests. **Continue where you left off** opens the last place, also on another computer or phone.

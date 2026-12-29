@@ -18,7 +18,11 @@ export type PlayAttempt = {
 };
 type PlayQuestion = { id: string; position: number; prompt: string; correct: string; options: Option[] };
 export type FairPlay = { questions: PlayQuestion[]; attempts: PlayAttempt[] };
-export type Pair = { a: PlayAttempt; b: PlayAttempt; same: PlayQuestion[]; bothWrong: number };
+/** What comparing needs. The Activity page sends no more than this. */
+type SheetQuestion = Pick<PlayQuestion, "id" | "correct"> & { options: { id: string }[] };
+type SheetAttempt = Pick<PlayAttempt, "student_id" | "section" | "roll_no" | "attempt_no" | "status" | "answers">;
+export type AnswerSheet = { questions: SheetQuestion[]; attempts: SheetAttempt[] };
+export type Pair<Q = PlayQuestion, A = PlayAttempt> = { a: A; b: A; same: Q[]; bothWrong: number };
 
 const NEAR_ROLLS = 5;
 const MIN_SAME = 4;
@@ -40,16 +44,16 @@ export function tooFast(attempts: PlayAttempt[]) {
  * what the rest of the section chose. True or false questions are left out: there is only one wrong
  * option to share.
  */
-export function sameWrongAnswers({ questions, attempts }: FairPlay): Pair[] {
+export function sameWrongAnswers<Q extends SheetQuestion, A extends SheetAttempt>({ questions, attempts }: { questions: Q[]; attempts: A[] }): Pair<Q, A>[] {
   const done = attempts.filter((a) => a.status !== "in_progress" && a.attempt_no === 1);
   const useful = questions.filter((q) => q.options.length > 2);
-  const wrong = (a: PlayAttempt, q: PlayQuestion) => (a.answers[q.id] === q.correct ? undefined : a.answers[q.id]);
-  const pairs: Pair[] = [];
+  const wrong = (a: A, q: Q) => (a.answers[q.id] === q.correct ? undefined : a.answers[q.id]);
+  const pairs: Pair<Q, A>[] = [];
   done.forEach((a, i) => {
     for (const b of done.slice(i + 1)) {
       if (a.section !== b.section || Math.abs(a.roll_no - b.roll_no) > NEAR_ROLLS) continue;
       const others = done.filter((x) => x.section === a.section && x !== a && x !== b);
-      const same: PlayQuestion[] = [];
+      const same: Q[] = [];
       let bothWrong = 0;
       let odds = [1]; // odds[n]: how likely it is to share n wrong options by chance
       for (const q of useful) {

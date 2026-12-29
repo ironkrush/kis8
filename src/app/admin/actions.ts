@@ -157,18 +157,20 @@ export async function editStudent(studentId: string, _: Reply, form: FormData): 
   return done("Saved.");
 }
 
-export async function setActive(studentId: string, active: boolean): Promise<Reply> {
+/** Blocks students, or lets them back in. `onlyIdle` leaves out anyone who has started since the page was loaded. */
+export async function setBlocked(studentIds: string[], blocked: boolean, onlyIdle = false): Promise<Reply> {
   await requireAdmin();
-  const db = serviceClient();
-  const s = must(await db.from("students").select("session_version").eq("id", id.parse(studentId)).single());
-  must(
-    await db
-      .from("students")
-      .update({ active: z.boolean().parse(active), session_version: s.session_version + 1 })
-      .eq("id", studentId)
-      .select("id"),
+  const students = z.array(id).min(1).max(500).parse(studentIds);
+  const changed = await rpc<number>("set_active", {
+    p_students: students,
+    p_active: !z.boolean().parse(blocked),
+    p_only_idle: z.boolean().parse(onlyIdle),
+  });
+  const who = `${changed} ${changed === 1 ? "student" : "students"}`;
+  const left = students.length - changed;
+  return done(
+    `${who} ${blocked ? "blocked" : "unblocked"}.` + (onlyIdle && left > 0 ? ` ${left} left out, because they have started now.` : ""),
   );
-  return done(active ? "Student is active again." : "Student deactivated and logged out. Their marks are kept.");
 }
 
 export async function unlockStudent(studentId: string): Promise<Reply> {
@@ -287,6 +289,17 @@ export async function saveAccess(
   const hide = row.is_open ? { answers_released: false } : {};
   must(await serviceClient().from("test_access").upsert({ ...row, ...hide }).select("section"));
   return done(`8-${row.section} saved.`);
+}
+
+/** One button for all sections. A student who is already taking the test can finish it. */
+export async function openForAll(testId: string, open: boolean): Promise<Reply> {
+  await requireAdmin();
+  const is_open = z.boolean().parse(open);
+  // Opening a test again hides its answers.
+  const change = is_open ? { is_open, answers_released: false } : { is_open };
+  const rows = must(await serviceClient().from("test_access").update(change).eq("test_id", id.parse(testId)).select("section"));
+  if (rows.length === 0) return { error: FAILED };
+  return done(is_open ? "Open for all sections." : "Locked for all sections.");
 }
 
 export async function showAnswers(testId: string, sectionName: string, show: boolean): Promise<Reply> {

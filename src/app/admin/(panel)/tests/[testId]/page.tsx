@@ -2,7 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { AccessRow, QuestionPreview, StatusControls } from "@/components/admin/test-controls";
+import { AccessRow, OpenForAll, QuestionPreview, StatusControls } from "@/components/admin/test-controls";
 import { Level, Status } from "@/components/brand";
 import { requireAdmin } from "@/lib/admin";
 import { must, serviceClient } from "@/lib/supabase/service";
@@ -44,6 +44,16 @@ export default async function TestPage({ params }: PageProps<"/admin/tests/[test
               ? "Students see nothing until the test is published."
               : "Open the test for a section when you want them to take it. Students see only their score at first. When everyone has finished, let the section see the answers."}
           </p>
+          {t.status === "published" && (
+            <div className="mt-3">
+              <OpenForAll
+                testId={t.id}
+                title={t.title}
+                open={must(access).filter((a) => a.is_open).map((a) => a.section)}
+                released={must(access).filter((a) => a.answers_released).map((a) => a.section)}
+              />
+            </div>
+          )}
         </div>
         <ul>
           {must(access).map((a) => (

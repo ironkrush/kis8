@@ -1,10 +1,11 @@
 "use client";
-import { BookOpen, ChartNoAxesColumn, ClipboardList, FileText, KeyRound, LayoutDashboard, ShieldCheck, UsersRound } from "lucide-react";
+import { Activity, BookOpen, ChartNoAxesColumn, ClipboardList, FileText, KeyRound, LayoutDashboard, ShieldCheck, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const LINKS = [
   ["/admin", "Dashboard", LayoutDashboard],
+  ["/admin/activity", "Activity", Activity],
   ["/admin/marks", "Marks", ClipboardList],
   ["/admin/analysis", "Questions", ChartNoAxesColumn],
   ["/admin/fair-play", "Fair play", ShieldCheck],

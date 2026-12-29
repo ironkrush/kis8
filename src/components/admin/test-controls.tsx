@@ -1,7 +1,7 @@
 "use client";
-import { DoorClosed, DoorOpen, Eye, EyeOff, Lightbulb, LightbulbOff, Rocket, Trash2, Undo2 } from "lucide-react";
+import { DoorClosed, DoorOpen, Eye, EyeOff, Lightbulb, LightbulbOff, Lock, LockOpen, Rocket, Trash2, Undo2 } from "lucide-react";
 import { useState, useTransition } from "react";
-import { changeAnswer, deleteTest, type Reply, saveAccess, setStatus, showAnswers } from "@/app/admin/actions";
+import { changeAnswer, deleteTest, openForAll, type Reply, saveAccess, setStatus, showAnswers } from "@/app/admin/actions";
 import { ActionButton, ReplyNote } from "@/components/admin/action-button";
 import type { Option } from "@/lib/types";
 
@@ -25,6 +25,31 @@ export function StatusControls({ testId, status, attempts }: { testId: string; s
         </ActionButton>
       )}
     </div>
+  );
+}
+
+/** Opens a test for every section, or locks it for every section. `released` are the sections that can see its answers. */
+export function OpenForAll({ testId, title, open, released }: { testId: string; title: string; open: string[]; released: string[] }) {
+  const all = open.length === 3;
+  const shown = released.map((s) => `8-${s}`).join(", ");
+  return (
+    <span className="flex flex-wrap gap-2">
+      {!all && (
+        <ActionButton
+          key="open"
+          className="btn btn-main"
+          action={openForAll.bind(null, testId, true)}
+          confirm={shown ? `${shown} can see the answers of ${title} now. Opening the test hides them again. Open it for all sections?` : undefined}
+        >
+          <LockOpen aria-hidden className="size-4" /> <span className="sr-only">{title}: </span>Open for all
+        </ActionButton>
+      )}
+      {open.length > 0 && (
+        <ActionButton key="lock" action={openForAll.bind(null, testId, false)}>
+          <Lock aria-hidden className="size-4" /> <span className="sr-only">{title}: </span>Lock for all
+        </ActionButton>
+      )}
+    </span>
   );
 }
 
