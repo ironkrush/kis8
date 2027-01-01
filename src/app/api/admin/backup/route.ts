@@ -18,6 +18,8 @@ const TABLES: [string, string, string[]][] = [
   ["lessons", "id, chapter_id, slug, title, position, updated_at", ["id"]],
   ["lesson_access", "*", ["lesson_id", "section"]],
   ["lesson_progress", "*", ["student_id", "lesson_id"]],
+  ["homework", "*", ["id"]],
+  ["fixed_mistakes", "*", ["student_id", "question_id"]],
   ["answers", "*", ["attempt_id", "question_id"]],
 ];
 const PAGE = 1000;

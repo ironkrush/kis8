@@ -8,7 +8,7 @@ const NOW = Date.parse("2026-12-29T10:00:00Z");
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 const row = (over: Partial<ActivityRow> = {}): ActivityRow => ({
   id: "s1", name: "Asha", section: "A", roll_no: 1, active: true, wrong_pin: false, seen_at: null, last_at: null,
-  lessons: 0, lessons_done: 0, tests: 0, average: null, now_in: null, stopped: 0, left_twice: 0, fast: 0, ...over,
+  lessons: 0, lessons_done: 0, tests: 0, average: null, practice: 0, unfinished: 0, needs_chance: 0, now_in: null, stopped: 0, left_twice: 0, fast: 0, ...over,
 });
 const state = (over: Partial<ActivityRow>, partners = {}) => studentState(row(over), NOW, partners);
 
@@ -18,6 +18,8 @@ describe("colour of a student", () => {
     [{ seen_at: ago(5), last_at: ago(5) }, "new"], // logged in, but opened nothing
     [{ lessons: 1 }, "learning"],
     [{ now_in: "Ch 5, Test 1" }, "learning"],
+    [{ unfinished: 1 }, "learning"], // started, so not "new", and never red for it
+    [{ practice: 2 }, "learning"],
     [{ tests: 1, average: 39 }, "low"],
     [{ tests: 1, average: 40 }, "middle"],
     [{ tests: 1, average: 74 }, "middle"],

@@ -51,21 +51,42 @@ The **Activity** page shows every student with a colour and updates by itself ev
 | Green | Doing well: average 75% or more |
 | Yellow | Average: 40 to 74% |
 | Red | Needs help: below 40% |
-| Blue | Learning: opened lessons, no test finished yet |
+| Blue | Learning: has started, but finished no class test yet |
 | Grey | Not started: no lesson and no test opened |
 | Black flag | Check for cheating: a test was stopped, or left twice, or the same wrong answers as the same neighbour in 3 tests, or two weaker signs together. The reasons are always listed. They are not proof |
 
-**Gone quiet** means nothing for 7 days. The average uses the best score in each finished test, so look at the number of tests too.
+**Gone quiet** means nothing for 7 days. The average uses the best score in each class test, so look at the number of tests too.
+
+**Unfinished test** means that fewer than half of the questions were answered, for example because the bell rang. Such a test is kept, but it is in no average and turns nobody red. **Give a second chance** gives one more attempt for it. The test must be open as a class test before the student can use it.
 
 To block students, tick them (or choose a group and **Select all shown**), then **Block**. They are logged out at once and cannot open lessons or tests. Marks are kept, and **Unblock** lets them back in with the same PIN. When you block the **Not started** group, anyone who has started in the meantime is left out.
 
 ### Opening tests
 
-On the **Tests** page, **Open for all** opens a test for 8-A, 8-B and 8-C, and **Lock for all** locks it. Students who are already taking it can finish. Open the test itself to choose single sections.
+On the **Tests** page, **Open for all** opens a test for 8-A, 8-B and 8-C, and **Lock for all** locks it. Students who are already taking it can finish. **Options** gives more choice:
+
+- **Class test** counts for marks. Choose for how long students can start, for example 40 minutes, and it locks by itself. A student who has started gets the full time.
+- **Home practice** never counts for marks. It has no full screen and no warnings, students can try again, and they see the correct answers after each try. Use it only for tests that no section still has to take for marks.
+- Tick only some sections to open it for those.
+
+### Homework
+
+On the **Homework** page, choose a lesson or a test, the sections, and when it is due. Students see it at the top of their page. You see who did it on time, late, or not yet. A locked test opens as home practice. A test counts as done when at least half of it was answered.
+
+### What students see
+
+- **Do this next** is the one thing to do now: homework, the lesson they started, its test, then the next one.
+- **Practise your mistakes** asks the questions they got wrong again, without changing a mark. It works after home practice, and after you let a section see the answers of a class test.
+- **Stars and badges** are for regular work and for getting better. Only the student sees them. There is no ranking.
+- **Slow down** appears in a test when two questions in a row are answered in under 4 seconds.
+
+### Report for parents
+
+On the **Marks** page, **Parent reports** makes one page for each student of a section: marks, lessons, homework and what to do next. Print it, or save it as a PDF from the print window. For one student, open the student on the Marks page.
 
 ### Lessons
 
-Students find the lessons under **Learn** in each chapter, next to the tests. **Continue where you left off** opens the last place, also on another computer or phone.
+Students find the lessons under **Learn** in each chapter, next to the tests. **Do this next** opens the last place, also on another computer or phone.
 
 - The **Lessons** page opens any lesson for teaching (**Teach**, then **Full screen**) and shows or hides it for each section.
 - **Progress** on the same page lists who has not started, how far each student has got, and where they stopped. It shows what was opened, not what was understood.

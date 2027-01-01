@@ -1,4 +1,4 @@
-import { Download } from "lucide-react";
+import { Download, Printer } from "lucide-react";
 import Link from "next/link";
 import { Filters } from "@/components/admin/filters";
 import { asSection, listChapters, requireAdmin } from "@/lib/admin";
@@ -33,9 +33,14 @@ export default async function MarksPage({ searchParams }: PageProps<"/admin/mark
         <h2 className="text-lg font-extrabold">
           8-{section}, Chapter {chapter.number}: {chapter.title}
         </h2>
-        <a href={`/api/admin/marks?section=${section}&chapter=${chapter.id}`} download className="btn">
-          <Download aria-hidden className="size-4" /> Export CSV
-        </a>
+        <span className="flex flex-wrap gap-2">
+          <Link href={`/admin/report?section=${section}`} className="btn">
+            <Printer aria-hidden className="size-4" /> Parent reports
+          </Link>
+          <a href={`/api/admin/marks?section=${section}&chapter=${chapter.id}`} download className="btn">
+            <Download aria-hidden className="size-4" /> Export CSV
+          </a>
+        </span>
       </div>
       {marks.students.length === 0 ? (
         <p className="mt-4">
@@ -46,7 +51,7 @@ export default async function MarksPage({ searchParams }: PageProps<"/admin/mark
       ) : (
         <>
           <p className="mt-2 text-sm text-soft">
-            Best score of each student. A dash means not attempted. Green is 70% or more, orange is 40% to 69%, red is below 40%. Choose a name to see every attempt.
+            Best score of each student in class tests. Home practice is not shown. A dash means not attempted. Green is 70% or more, orange is 40% to 69%, red is below 40%. Choose a name to see every attempt.
           </p>
           <div className="card mt-3 overflow-x-auto">
             <table className="table">
@@ -78,6 +83,10 @@ export default async function MarksPage({ searchParams }: PageProps<"/admin/mark
                         <td key={t.id} className="text-center tabular-nums">
                           {cell?.best != null ? (
                             <strong className={`inline-block min-w-10 rounded-lg px-2 py-1 ${tone(cell.best, t.total)}`}>{cell.best}</strong>
+                          ) : cell?.unfinished != null && !cell.in_progress ? (
+                            <span className="chip bg-wash text-soft" title={`${cell.unfinished} marks, but less than half was answered`}>
+                              Unfinished
+                            </span>
                           ) : cell ? (
                             <span className="chip bg-violet-wash text-violet">In progress</span>
                           ) : (

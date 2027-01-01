@@ -4,6 +4,7 @@ import {
   ChevronDown,
   CircleCheckBig,
   Clock3,
+  Dumbbell,
   Link2,
   type LucideIcon,
   Lock,
@@ -13,14 +14,20 @@ import {
   RotateCcw,
   Table2,
   BookOpen,
-  GraduationCap,
+  PartyPopper,
 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Level, Wave } from "@/components/brand";
+import { HomeworkList } from "@/components/homework-list";
+import { NextStep } from "@/components/next-step";
+import { Stars } from "@/components/stars";
+import { clockTime, type StudentHomework } from "@/lib/homework";
+import { canStart, isDone, nextStep, running } from "@/lib/next-step";
+import { type RewardEvents, rewards } from "@/lib/rewards";
 import { requireStudent } from "@/lib/student";
 import { rpc } from "@/lib/supabase/service";
-import type { HomeChapter, HomeLesson, HomeTest, StudentLessons } from "@/lib/types";
+import type { HomeChapter, HomeLesson, HomeTest, Mistakes, StudentLessons } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Chapters" };
 
@@ -34,20 +41,20 @@ const LOOKS: Record<number, [LucideIcon, string]> = {
 };
 
 const finished = (t: HomeTest) => t.attempts.filter((a) => a.status !== "in_progress");
-const running = (t: HomeTest) => t.attempts.find((a) => a.status === "in_progress");
-const ready = (t: HomeTest) => !running(t) && t.is_open && t.attempts_left > 0;
 const bestPct = (t: HomeTest) => {
-  const all = finished(t).flatMap((a) => (a.score !== null && a.total ? [(100 * a.score) / a.total] : []));
+  // Only class tests are marks. Home practice and unfinished tests are not.
+  const all = finished(t).flatMap((a) => (a.counts && !a.unfinished && a.score !== null && a.total ? [(100 * a.score) / a.total] : []));
   return all.length ? Math.max(...all) : null;
 };
 
 function TestCard({ test }: { test: HomeTest }) {
   const now = running(test);
   const done = finished(test);
-  const canStart = ready(test);
+  const open = canStart(test);
+  const practice = test.mode === "practice" && (open || now);
   return (
     <li
-      className={`flex flex-col rounded-2xl border-2 p-4 ${now || canStart ? "border-[#cdbcf7] bg-paper" : "border-line bg-page"}`}
+      className={`flex flex-col rounded-2xl border-2 p-4 ${now || open ? "border-[#cdbcf7] bg-paper" : "border-line bg-page"}`}
     >
       <div className="flex items-center justify-between gap-2">
         <p className="text-lg font-extrabold">{test.title}</p>
@@ -56,12 +63,18 @@ function TestCard({ test }: { test: HomeTest }) {
       <p className="mt-1 flex items-center gap-1.5 text-sm text-soft">
         <Clock3 aria-hidden className="size-4" /> {test.question_count} questions, {test.duration_minutes} minutes
       </p>
+      {practice && (
+        <p className="mt-2 flex items-center gap-1.5 text-sm font-bold text-leaf">
+          <Dumbbell aria-hidden className="size-4" /> Home practice: not for marks
+        </p>
+      )}
+      {open && test.closes_at && <p className="mt-2 text-sm font-bold text-coral">Start before {clockTime(test.closes_at)}</p>}
       {done.length > 0 && (
         <p className="mt-2 flex flex-wrap gap-x-4">
-          {done.map((a, i) => (
+          {done.slice(-4).map((a) => (
             <Link key={a.id} href={`/attempt/${a.id}/result`} className="link text-base">
-              <CircleCheckBig aria-hidden className="size-4 text-leaf" />
-              {done.length > 1 ? `Attempt ${i + 1}: ` : "Your score: "}
+              {a.unfinished ? <Clock3 aria-hidden className="size-4 text-amber" /> : <CircleCheckBig aria-hidden className="size-4 text-leaf" />}
+              {a.unfinished ? "Unfinished: " : a.counts ? "Your score: " : "Practice: "}
               {a.score} / {a.total}
             </Link>
           ))}
@@ -72,7 +85,7 @@ function TestCard({ test }: { test: HomeTest }) {
           <Link href={`/attempt/${now.id}`} className="btn btn-main w-full">
             <Play aria-hidden className="size-4" /> Resume test
           </Link>
-        ) : canStart ? (
+        ) : open ? (
           <Link href={`/test/${test.id}`} aria-label={`Open ${test.title}`} className="btn btn-main w-full">
             {done.length ? "Try again" : "Open"}
             {done.length ? <RotateCcw aria-hidden className="size-4" /> : <ArrowRight aria-hidden className="size-4" />}
@@ -80,7 +93,7 @@ function TestCard({ test }: { test: HomeTest }) {
         ) : (
           <p className="flex min-h-11 items-center gap-2 font-bold text-soft">
             {done.length ? <CircleCheckBig aria-hidden className="size-4" /> : <Lock aria-hidden className="size-4" />}
-            {done.length ? "Done" : "Not open"}
+            {isDone(test) ? "Done" : done.length ? "Unfinished. Ask your teacher" : "Not open"}
           </p>
         )}
       </div>
@@ -137,26 +150,32 @@ function LessonCard({ lesson, locked }: { lesson: HomeLesson; locked: boolean })
 export default async function HomePage() {
   const student = await requireStudent();
   await rpc("finalise_expired", { p_student: student.id });
-  const [withTests, { locked, lessons }] = await Promise.all([
-    rpc<HomeChapter[]>("student_home", { p_student: student.id }),
-    rpc<StudentLessons>("student_lessons", { p_student: student.id }),
+  const me = { p_student: student.id };
+  const [withTests, { locked, lessons }, homework, mistakes, events] = await Promise.all([
+    rpc<HomeChapter[]>("student_home", me),
+    rpc<StudentLessons>("student_lessons", me),
+    rpc<StudentHomework[]>("student_homework", me),
+    rpc<Mistakes>("mistakes_to_practise", { ...me, p_limit: 0 }),
+    rpc<RewardEvents>("student_rewards", me),
   ]);
+  const now = Date.parse(events.now);
   // A chapter can have lessons before it has tests.
   const chapters = [...withTests];
   for (const l of lessons)
     if (!chapters.some((c) => c.number === l.chapter_number))
       chapters.push({ number: l.chapter_number, title: l.chapter_title, tests: [] });
   chapters.sort((a, b) => a.number - b.number);
+  const step = nextStep({ chapters, lessons, homework, mistakes: mistakes.left, now });
   const last = lessons
     .filter((l) => l.opened_at && !l.done)
     .sort((a, b) => Date.parse(b.opened_at!) - Date.parse(a.opened_at!))[0];
 
   const tests = chapters.flatMap((c) => c.tests);
   const scores = tests.flatMap((t) => bestPct(t) ?? []);
-  const open = tests.filter((t) => running(t) || ready(t)).length;
+  const open = tests.filter((t) => running(t) || canStart(t)).length;
   const stats = [
     ["Ready for you", String(open)],
-    ["Tests done", `${scores.length} of ${tests.length}`],
+    ["Tests done", `${tests.filter(isDone).length} of ${tests.length}`],
     ["Average score", scores.length ? `${Math.round(scores.reduce((a, b) => a + b, 0) / scores.length)}%` : "None yet"],
   ];
 
@@ -184,30 +203,38 @@ export default async function HomePage() {
               ))}
             </dl>
           )}
-          {last && !locked && (
-            <Link
-              href={`/lesson/${last.id}`}
-              prefetch={false}
-              className="mt-5 flex items-center gap-4 rounded-2xl bg-white p-4 text-ink shadow-lift hover:bg-violet-wash sm:max-w-xl"
-            >
-              <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-violet text-white">
-                <GraduationCap className="size-6" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold text-brand">Continue where you left off</span>
-                <span className="block truncate text-lg leading-tight font-extrabold">{last.title}</span>
-                <span className="block truncate text-sm text-soft">{last.label ?? "From the start"}</span>
-              </span>
-              <ArrowRight aria-hidden className="size-6 shrink-0 text-violet" />
-            </Link>
+          {step ? (
+            <NextStep step={step} />
+          ) : (
+            chapters.length > 0 && (
+              <p className="mt-5 flex items-center gap-3 rounded-2xl bg-white/15 p-4 font-bold sm:max-w-xl">
+                <PartyPopper aria-hidden className="size-6 shrink-0" /> Nothing left to do now. Well done!
+              </p>
+            )
           )}
         </div>
         <Wave />
       </div>
       <div className="mx-auto max-w-5xl space-y-4 px-4 pt-2 pb-12">
+        {homework.length > 0 && <HomeworkList list={homework} tests={tests} now={now} />}
+        {chapters.length > 0 && <Stars rewards={rewards(events)} />}
+        {mistakes.left > 0 && step?.kind !== "mistakes" && !locked && (
+          <Link href="/practice" className="card flex items-center gap-4 p-4 hover:border-violet sm:p-5">
+            <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-violet-wash text-violet">
+              <Dumbbell className="size-6" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-lg leading-tight font-extrabold">Practise your mistakes</span>
+              <span className="block text-sm text-soft">
+                {mistakes.left} {mistakes.left === 1 ? "question" : "questions"} to get right. This never changes your marks.
+              </span>
+            </span>
+            <ArrowRight aria-hidden className="size-5 shrink-0 text-violet" />
+          </Link>
+        )}
         {chapters.map((c) => {
           const [Icon, colours] = LOOKS[c.number] ?? [BookOpen, "from-[#4c5fe6] to-[#7b2ff0]"];
-          const done = c.tests.filter((t) => finished(t).length > 0).length;
+          const done = c.tests.filter(isDone).length;
           const busy = c.tests.some((t) => t.is_open || running(t)) || last?.chapter_number === c.number;
           const learn = lessons.filter((l) => l.chapter_number === c.number);
           return (

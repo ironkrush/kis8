@@ -6,11 +6,11 @@ import { ActionButton } from "@/components/admin/action-button";
 import { Bars } from "@/components/admin/bars";
 import { useLive } from "@/components/admin/use-live";
 
-type Person = { id: string; name: string; section: string; roll_no: number; chapter_number: number; title: string };
+type Person = { id: string; name: string; section: string; roll_no: number; chapter_number: number; title: string; counts?: boolean };
 export type DashboardData = {
   live: (Person & { answered: number; total: number; remaining_ms: number; leaves: number; away_ms: number | null })[];
   stopped: (Person & { left_ms: number })[];
-  recent: (Person & { student_id: string; score: number; total: number; status: string; end_reason: string | null; submitted_at: string })[];
+  recent: (Person & { student_id: string; score: number; total: number; status: string; end_reason: string | null; unfinished: boolean; submitted_at: string })[];
   strength: number;
   attempted: number;
   average: number | null;
@@ -107,6 +107,7 @@ export function Dashboard({ initial, query }: { initial: DashboardData; query: s
                       </td>
                       <td className="pr-3 whitespace-nowrap">
                         Ch {a.chapter_number}, {a.title}
+                        {!a.counts && <span className="block text-sm font-bold text-leaf">Home practice</span>}
                       </td>
                       <td className="pr-3 tabular-nums">
                         {a.answered} / {a.total}
@@ -147,6 +148,7 @@ export function Dashboard({ initial, query }: { initial: DashboardData; query: s
                     <span className="block text-sm text-soft">
                       Ch {a.chapter_number}, {a.title}, {time(a.submitted_at)}
                       {a.status === "auto_submitted" && (a.end_reason ? ", stopped for leaving" : ", time ran out")}
+                      {!a.counts ? ", home practice" : a.unfinished ? ", unfinished" : ""}
                     </span>
                   </span>
                   <strong className="tabular-nums">
@@ -160,7 +162,7 @@ export function Dashboard({ initial, query }: { initial: DashboardData; query: s
         <Bars title="Average score by section" rows={data.by_section} />
         <Bars title="Average score by chapter" rows={data.by_chapter} />
       </div>
-      <p className="mt-6 text-sm text-soft">Averages use each student&apos;s best score in each test.</p>
+      <p className="mt-6 text-sm text-soft">Averages use each student&apos;s best score in each class test. Home practice and unfinished tests are left out.</p>
     </>
   );
 }

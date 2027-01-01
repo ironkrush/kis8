@@ -1,9 +1,10 @@
-import { ArrowLeft, Clock3, FileQuestion, Lightbulb, Maximize, MonitorX, RotateCcw, Save, Send, Star } from "lucide-react";
+import { ArrowLeft, Clock3, Dumbbell, FileQuestion, Lightbulb, type LucideIcon, Maximize, MonitorX, RotateCcw, Save, Send, Star } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Level } from "@/components/brand";
 import { StartForm } from "@/components/start-form";
+import { clockTime } from "@/lib/homework";
 import { requireStudent } from "@/lib/student";
 import { rpc } from "@/lib/supabase/service";
 import type { HomeChapter } from "@/lib/types";
@@ -23,15 +24,23 @@ export default async function RulesPage({ params }: PageProps<"/test/[testId]">)
     [Clock3, test.duration_minutes, "minutes"],
     [RotateCcw, test.attempts_left, test.attempts_left === 1 ? "attempt left" : "attempts left"],
   ] as const;
-  const rules = [
+  const practice = test.mode === "practice";
+  const rules: [LucideIcon, string][] = [
+    practice
+      ? [Dumbbell, "This is home practice. It is not for marks, and you can try it again."]
+      : [Star, "This test counts for your marks."],
     [Star, "Each question has 1 mark. Wrong answers do not lose marks."],
     [Clock3, "The timer starts at once and cannot be paused."],
     [Save, "Your answers save by themselves. If the computer stops, log in again and carry on."],
     [Send, "Your marks count once you submit. When time is up, the test submits by itself."],
-    [Maximize, "The test opens in full screen. Stay in it: do not open another tab, window or app."],
-    [MonitorX, "If you leave the test, you get a warning. The third time, your test is submitted. Your teacher sees every time you leave."],
-    [Lightbulb, "You see your score at once, and the correct answers when your teacher shows them."],
-  ] as const;
+    ...(practice
+      ? ([[Lightbulb, "You see your score and the correct answers as soon as you finish."]] as [LucideIcon, string][])
+      : ([
+          [Maximize, "The test opens in full screen. Stay in it: do not open another tab, window or app."],
+          [MonitorX, "If you leave the test, you get a warning. The third time, your test is submitted. Your teacher sees every time you leave."],
+          [Lightbulb, "You see your score at once, and the correct answers when your teacher shows them."],
+        ] as [LucideIcon, string][])),
+  ];
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-6">
@@ -67,7 +76,8 @@ export default async function RulesPage({ params }: PageProps<"/test/[testId]">)
               </li>
             ))}
           </ul>
-          <StartForm testId={test.id} />
+          {test.closes_at && <p className="mt-5 font-bold text-coral">Start before {clockTime(test.closes_at)}. Then you still get the full time.</p>}
+          <StartForm testId={test.id} fullScreen={!practice} />
         </div>
       </div>
     </div>

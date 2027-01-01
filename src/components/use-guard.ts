@@ -28,16 +28,20 @@ const write = (storage: Storage, key: string, value: unknown) => {
 };
 
 /**
+ * With `watch` off (home practice) it only makes sure that one tab at a time holds the test.
+ *
  * Keeps a student inside the test. It notices when they leave the tab, the window or full screen,
  * tells the server, and lets only one tab at a time hold the test. The server does the counting.
  */
 export function useGuard({
   attemptId,
+  watch,
   finished,
   onFinished,
   onLoggedOut,
 }: {
   attemptId: string;
+  watch: boolean;
   finished: RefObject<boolean>;
   onFinished: () => void;
   onLoggedOut: () => void;
@@ -104,7 +108,7 @@ export function useGuard({
   }, [finished, runner, runnerKey, send]);
 
   useEffect(() => {
-    if (!opened) return;
+    if (!opened || !watch) return;
     let current: { id: string; reason: Reason; since: number; timer: ReturnType<typeof setTimeout> } | undefined;
     // Absences the server has not heard about yet, because the network was down.
     let unsent = read<Report[]>(localStorage, unsentKey, []);
@@ -192,7 +196,7 @@ export function useGuard({
       leave("closed"); // for example the browser's Back button
       clearTimeout(current?.timer);
     };
-  }, [finished, opened, send, unsentKey]);
+  }, [finished, opened, send, unsentKey, watch]);
 
   const enter = useCallback(async () => {
     const ok = await enterFullScreen();
@@ -200,6 +204,6 @@ export function useGuard({
     return ok;
   }, []);
 
-  const state: GuardState = moved ? "moved" : !opened ? "opening" : away ? "away" : full ? "ok" : "small";
+  const state: GuardState = moved ? "moved" : !opened ? "opening" : !watch ? "ok" : away ? "away" : full ? "ok" : "small";
   return { runner, live, state, leaves, setLeaves, lose, enter };
 }

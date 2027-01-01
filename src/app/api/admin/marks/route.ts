@@ -17,7 +17,11 @@ export async function GET(request: Request) {
       `8-${section}`,
       s.roll_no,
       s.name,
-      ...marks.tests.map((t) => s.scores[t.id]?.best ?? (s.scores[t.id] ? "In progress" : "Not attempted")),
+      ...marks.tests.map((t) => {
+        const cell = s.scores[t.id];
+        if (!cell) return "Not attempted";
+        return cell.best ?? (cell.in_progress ? "In progress" : `${cell.unfinished} (unfinished)`);
+      }),
     ]),
   ]);
   return new Response(csv, {

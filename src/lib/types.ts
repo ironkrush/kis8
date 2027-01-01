@@ -3,6 +3,8 @@ export type Option = { id: string; text: string };
 export type AttemptView = {
   id: string;
   status: "in_progress" | "submitted" | "auto_submitted";
+  /** False for home practice: no marks and no warnings. */
+  counts: boolean;
   title: string;
   chapter_number: number;
   chapter_title: string;
@@ -29,6 +31,10 @@ export type AttemptResult = {
   chapter_number: number;
   chapter_title: string;
   end_reason: "left_test" | null;
+  counts: boolean;
+  /** Fewer than half of the questions answered. Left out of every average. */
+  unfinished: boolean;
+  answered: number | null;
   released: boolean;
   questions:
     | {
@@ -51,8 +57,19 @@ export type HomeTest = {
   duration_minutes: number;
   question_count: number;
   is_open: boolean;
+  mode: "class" | "practice";
+  closes_at: string | null;
   attempts_left: number;
-  attempts: { id: string; status: AttemptView["status"]; score: number | null; total: number | null }[];
+  /** Class attempts that are left, also while the test is open as home practice. */
+  class_left: number;
+  attempts: {
+    id: string;
+    status: AttemptView["status"];
+    score: number | null;
+    total: number | null;
+    counts: boolean;
+    unfinished: boolean;
+  }[];
 };
 export type HomeLesson = {
   id: string;
@@ -74,3 +91,12 @@ export type AdminLessons = {
 };
 
 export type HomeChapter = { number: number; title: string; tests: HomeTest[] };
+
+export type Mistakes = {
+  locked: boolean;
+  left: number;
+  questions: { id: string; prompt: string; code: string | null; place: string; options: Option[] }[];
+};
+export type PractiseReply =
+  | { result: "ok"; right: boolean; correct: string; explanation: string }
+  | { result: "gone" | "locked" | "invalid" };

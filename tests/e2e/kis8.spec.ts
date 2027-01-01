@@ -173,7 +173,7 @@ test("a lesson is saved, opens at the same place, locks during a test, and can b
   expect((await (await browser.newContext()).request.get(`/api/lessons/${lesson!.id}/view`)).status()).toBe(401);
 
   const first = await login(browser, 904, pins[901]);
-  await first.getByRole("link", { name: /Browser test lesson/ }).click();
+  await first.getByRole("link", { name: /Browser test lesson/ }).last().click(); // the first one is "Do this next"
   await expect(first.getByText("33% opened")).toBeVisible();
   await first.frameLocator("iframe").getByRole("heading", { name: "Part 2" }).evaluate((h) => h.scrollIntoView());
   await expect(first.getByText("67% opened")).toBeVisible();
@@ -184,11 +184,18 @@ test("a lesson is saved, opens at the same place, locks during a test, and can b
 
   // Another computer: the same place.
   const second = await login(browser, 904, pins[901], { width: 390, height: 780 });
-  await expect(second.getByText("Continue where you left off")).toBeVisible();
-  await second.getByRole("link", { name: /Continue where you left off/ }).click();
+  await expect(second.getByTestId("next-step")).toContainText("You have seen most of the lesson. Try its test");
+  const card = second.getByRole("link", { name: /Browser test lesson/ });
+  await expect(card).toContainText("Continue: Part 2");
+  await card.click();
   await expect(second.frameLocator("iframe").getByRole("heading", { name: "Part 2" })).toBeInViewport();
   await second.frameLocator("iframe").getByRole("heading", { name: "Part 3" }).evaluate((h) => h.scrollIntoView());
   await expect(second.getByText("100% opened")).toBeVisible();
+  await second.getByRole("link", { name: "What next?" }).click();
+  await expect(second.getByTestId("next-step")).toContainText("Now take its test");
+  await expect(second.getByRole("img", { name: "2 stars, the goal is 5" })).toBeVisible();
+  await second.goBack();
+  await expect(second.frameLocator("iframe").getByRole("heading", { name: "Part 3" })).toBeInViewport();
 
   await admin.goto(`/admin/lessons?section=B&lesson=${lesson!.id}`);
   await expect(admin.getByRole("row").filter({ hasText: "Dev Test" })).toContainText("Finished");
@@ -385,7 +392,7 @@ test("marks, analysis, re-marking, exports and backup", async () => {
   expect(csv).toContain("8-B,903,'=Charu Test,Not attempted");
 
   await admin.goto(`/admin/analysis?section=B&test=${testId}`);
-  await expect(admin.getByText("2 attempts")).toBeVisible();
+  await expect(admin.getByText("1 attempt", { exact: false }).first()).toBeVisible(); // Bhavin answered 1 of 4: unfinished
   await shot(admin, "analysis");
 
   // Change the true/false answer to False: Asha chose False, so 3 becomes 4.
@@ -585,6 +592,149 @@ test("one button opens or locks a test for all sections", async () => {
   await test.getByRole("button", { name: /Lock for all/ }).click();
   await expect(test.getByText("Open for: nobody")).toBeVisible();
   expect(await open()).toBe(0);
+});
+
+test("an unfinished test is shown by itself, and gets a second chance", async () => {
+  const { data: chapter } = await db.from("chapters").select("id").eq("number", CHAPTER).single();
+  await admin.goto(`/admin/marks?section=B&chapter=${chapter!.id}`);
+  await expect(admin.getByRole("row").filter({ hasText: "Bhavin Test" })).toContainText("Unfinished");
+  await admin.goto("/admin/activity");
+  await admin.getByRole("group", { name: "Show" }).getByRole("button", { name: /Unfinished test/ }).click();
+  const card = admin.getByTestId("student").filter({ hasText: "Bhavin Test" });
+  await expect(card).toContainText("1 unfinished test");
+  await expect(card).toHaveAttribute("data-level", "learning"); // not red
+  await shot(admin, "unfinished");
+  await card.getByRole("button", { name: "Give a second chance" }).click();
+  await expect(card).toContainText("Can start again");
+});
+
+test("home practice: no warnings, a reminder to slow down, answers at once, and mistakes to practise", async ({ browser }) => {
+  await admin.goto("/admin/tests");
+  const card = admin.locator("li").filter({ hasText: "Browser test" });
+  await card.getByRole("button", { name: /Options/ }).click();
+  const dialog = admin.getByRole("dialog");
+  for (const s of ["8-A", "8-C"]) await dialog.getByLabel(s).uncheck();
+  await dialog.getByText("Home practice").click();
+  await shot(admin, "open-options");
+  await dialog.getByRole("button", { name: "Open now" }).click();
+  await expect(card.getByText("Open for: 8-B (home practice)")).toBeVisible();
+
+  const bhavin = await login(browser, 902, pins[902], { width: 390, height: 780 });
+  await bhavin.getByRole("link", { name: "Open Browser test" }).click();
+  await expect(bhavin.getByText("This is home practice")).toBeVisible();
+  await expect(bhavin.getByText("If you leave the test, you get a warning")).toHaveCount(0);
+  await bhavin.getByRole("button", { name: "Start the practice" }).click();
+  await expect(bhavin.getByText("Question 1 of 4").first()).toBeVisible();
+  expect(await bhavin.evaluate(() => document.fullscreenElement)).toBeNull();
+  await goAway(bhavin, true);
+  await expect(bhavin.locator("#prompt")).toBeVisible(); // nothing is hidden and nothing is counted
+  await goAway(bhavin, false);
+  for (let i = 0; i < 4; i++) {
+    if (await bhavin.getByRole("radio").filter({ hasText: "<table>" }).count()) await chooseOption(bhavin, i < 3 ? "<td>" : "<table>");
+    else await bhavin.keyboard.press("a"); // True, which is wrong since the teacher changed it
+    if (i === 0) await expect(bhavin.getByText("Slow down.")).toHaveCount(0);
+    if (i === 1) {
+      await expect(bhavin.getByText("Slow down.")).toBeVisible();
+      await shot(bhavin, "slow-down-phone");
+    }
+    await bhavin.keyboard.press("ArrowRight");
+  }
+  await expect(bhavin.getByText("Saved", { exact: true })).toBeVisible();
+  await bhavin.getByRole("button", { name: "Submit test" }).click();
+  await bhavin.getByRole("button", { name: "Yes, submit" }).click();
+  await expect(bhavin.getByText("This is not for marks")).toBeVisible();
+  await expect(bhavin.getByText("ZZSECRET").first()).toBeVisible();
+
+  const { data } = await db.from("attempts").select("score, total, counts").eq("test_id", testId).eq("counts", false).single();
+  const wrong = data!.total - data!.score;
+  expect(wrong).toBeGreaterThanOrEqual(2);
+  const sent: string[] = [];
+  bhavin.on("response", async (r) => sent.push(await r.text().catch(() => "")));
+  await bhavin.getByRole("link", { name: `Practise your mistakes (${wrong})` }).click();
+  await expect(bhavin.getByText(`Question 1 of ${wrong}`)).toBeVisible();
+  expect(sent.join("\n") + (await bhavin.content())).not.toMatch(/ZZSECRET|correct_option/);
+  let right = 0;
+  for (let i = 1; i <= wrong; i++) {
+    const options = bhavin.getByRole("listitem").getByRole("button");
+    const table = options.filter({ hasText: "<table>" });
+    await expect(bhavin.getByText(`Question ${i} of ${wrong}`)).toBeVisible();
+    if (i > 1 && (await table.count())) { await table.click(); right++; }
+    else await options.filter({ hasText: (await table.count()) ? "<li>" : "True" }).click();
+    await expect(bhavin.getByText("(correct answer)")).toBeVisible();
+    await expect(bhavin.getByText("ZZSECRET")).toBeVisible();
+    if (i === 1) await shot(bhavin, "practice-phone");
+    await bhavin.getByRole("button", { name: /Next question|See how you did/ }).click();
+  }
+  await expect(bhavin.getByText(`You got ${right} of ${wrong} right`)).toBeVisible();
+  await bhavin.goto("/home");
+  await expect(bhavin.getByText(`${wrong - right} ${wrong - right === 1 ? "question" : "questions"} to get right`).first()).toBeVisible();
+  await shot(bhavin, "home-new-phone");
+  expect(await bhavin.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await bhavin.setViewportSize({ width: 1366, height: 768 });
+  await shot(bhavin, "home-new");
+  await bhavin.context().close();
+  // Still unfinished in class: practice is never a mark.
+  await admin.goto("/admin/activity");
+  await expect(admin.getByTestId("student").filter({ hasText: "Bhavin Test" })).toContainText("1 practice test");
+  await expect(admin.getByTestId("student").filter({ hasText: "Bhavin Test" })).toContainText("1 unfinished test");
+});
+
+test("homework: set for a section, seen and done by a student, followed by the teacher", async ({ browser }) => {
+  await admin.goto("/admin/homework");
+  await admin.getByLabel("Lesson or test").selectOption({ label: `Lesson: ${LESSON.title}` });
+  for (const s of ["8-A", "8-C"]) await admin.getByLabel(s).uncheck();
+  await admin.getByLabel("Due").fill("2020-01-01T10:00");
+  await admin.getByRole("button", { name: "Set homework" }).click();
+  await expect(admin.getByText("must be later than now")).toBeVisible();
+  await admin.getByLabel("Lesson or test").selectOption({ label: `Lesson: ${LESSON.title}` });
+  for (const s of ["8-A", "8-C"]) await admin.getByLabel(s).uncheck();
+  await admin.getByRole("button", { name: "Set homework" }).click();
+  const item = admin.getByTestId("homework");
+  await expect(item).toHaveCount(1);
+  await expect(item).toContainText("8-B, Chapter 98, lesson");
+  await expect(item).toContainText(/Due tomorrow, 8:00/);
+
+  const esha = await login(browser, 905, pins[901]);
+  await expect(esha.getByTestId("next-step")).toContainText("Your homework");
+  await esha.getByRole("link", { name: `Do homework: ${LESSON.title}` }).click();
+  for (const [n, pct] of [[2, 67], [3, 100]]) {
+    await esha.frameLocator("iframe").getByRole("heading", { name: `Part ${n}` }).evaluate((h) => h.scrollIntoView());
+    await expect(esha.getByText(`${pct}% opened`)).toBeVisible();
+  }
+  await expect.poll(async () => (await db.from("lesson_progress").select("finished_at").not("finished_at", "is", null)).data?.length).toBe(1);
+  await esha.goto("/home");
+  await expect(esha.getByRole("region", { name: "Homework" })).toContainText("Done on time");
+  await esha.locator("summary").filter({ hasText: "Badges:" }).click();
+  await shot(esha, "home-homework");
+  await esha.context().close();
+
+  await admin.reload();
+  const group = item.locator("details").filter({ hasText: "Done on time" });
+  await group.locator("summary").click();
+  await expect(group).toContainText("905. Esha Test");
+  await shot(admin, "homework");
+  await item.getByRole("button", { name: "Remove" }).click();
+  await confirm(admin);
+  await expect(admin.getByText("No homework yet.")).toBeVisible();
+});
+
+test("the report for parents: one page for each student", async () => {
+  await admin.goto("/admin/marks?section=B");
+  await admin.getByRole("link", { name: "Parent reports" }).click();
+  const sheets = admin.getByTestId("report");
+  await expect(sheets.filter({ hasText: "Asha Test" })).toContainText("100%");
+  await expect(sheets.filter({ hasText: "Bhavin Test" })).toContainText("No test yet");
+  await expect(sheets.filter({ hasText: "Bhavin Test" })).toContainText("One test was started but not finished.");
+  await expect(admin.getByRole("button", { name: /^Print \d+ pages$/ })).toBeVisible();
+  await admin.emulateMedia({ media: "print" });
+  await expect(admin.getByRole("link", { name: "Back to marks" })).toBeHidden();
+  const pages = (await admin.pdf({ format: "A4" })).toString("latin1").match(/\/Type\s*\/Page[^s]/g)!.length;
+  expect(pages).toBe(await sheets.count());
+  await admin.emulateMedia({ media: null });
+  const { data: bhavin } = await db.from("students").select("id").eq("section", "B").eq("roll_no", 902).single();
+  await admin.goto(`/admin/report?student=${bhavin!.id}`);
+  await expect(sheets).toHaveCount(1);
+  await shot(admin, "report");
 });
 
 test("the teacher connects an authenticator app, which replaces the password", async ({ browser }) => {

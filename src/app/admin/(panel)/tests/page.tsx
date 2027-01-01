@@ -3,12 +3,14 @@ import Link from "next/link";
 import { OpenForAll } from "@/components/admin/test-controls";
 import { Level, Status } from "@/components/brand";
 import { listChapters, requireAdmin } from "@/lib/admin";
-import { must, serviceClient } from "@/lib/supabase/service";
+import { openFor } from "@/lib/open-for";
+import { must, rpc, serviceClient } from "@/lib/supabase/service";
 
 export default async function TestsPage() {
   await requireAdmin();
+  await rpc("finalise_expired"); // also locks the tests whose time is over
   const chapters = await listChapters();
-  const access = must(await serviceClient().from("test_access").select("test_id, section, is_open, answers_released").order("section"));
+  const access = must(await serviceClient().from("test_access").select("test_id, section, is_open, answers_released, mode, closes_at").order("section"));
   const sections = (id: string, on: "is_open" | "answers_released") =>
     access.filter((a) => a.test_id === id && a[on]).map((a) => a.section as string);
   return (
@@ -43,7 +45,7 @@ export default async function TestsPage() {
                     <span className={`mt-3 block text-sm ${open.length ? "font-bold text-leaf" : "text-soft"}`}>
                       {t.status !== "published"
                         ? "Hidden from students"
-                        : `Open for: ${open.length === 3 ? "all sections" : open.map((s) => `8-${s}`).join(", ") || "nobody"}`}
+                        : `Open for: ${openFor(access.filter((a) => a.test_id === t.id))}`}
                     </span>
                   </Link>
                   {t.status === "published" && (

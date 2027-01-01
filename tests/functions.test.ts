@@ -222,8 +222,8 @@ describe("finishing", () => {
     expect(await val("select finalise_expired()")).toBe(0);
     expect(await attempt(a)).toEqual({ status: "auto_submitted", score: 1, total: 4 });
     const chapter = await val<string>("select id from chapters");
-    const marks = await val<{ students: { scores: Record<string, { best: number }> }[] }>("select admin_marks('A', $1)", [chapter]);
-    expect(marks.students[0].scores[testId].best).toBe(1);
+    const marks = await val<{ students: { scores: Record<string, { best: number | null; unfinished: number | null }> }[] }>("select admin_marks('A', $1)", [chapter]);
+    expect(marks.students[0].scores[testId]).toMatchObject({ best: null, unfinished: 1 }); // 1 of 4 answered is no mark
     expect(marks.students[1].scores).toEqual({}); // not attempted is not 0
   });
   it("shows the score at once, and correct answers only when the teacher shows them", async () => {
@@ -386,7 +386,7 @@ describe("admin", () => {
   it("sums up the dashboard and question analysis", async () => {
     const a = (await start()).attempt_id!;
     const q = (await view(s1, a))!.questions[0];
-    await submit(s1, a, [{ question_id: q.id, option_id: "a" }]);
+    await submit(s1, a, (await view(s1, a))!.questions.map((x) => ({ question_id: x.id, option_id: x.id === q.id ? "a" : "b" })));
     await start(s2);
     const d = await val<Record<string, unknown[]>>("select admin_dashboard('A', null, null)");
     expect(d).toMatchObject({ strength: 2, attempted: 1, average: 25, by_section: [{ label: "8-A", pct: 25, n: 1 }] });

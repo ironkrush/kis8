@@ -8,7 +8,7 @@ export type Marks = {
     name: string;
     roll_no: number;
     active: boolean;
-    scores: Record<string, { best: number | null; in_progress: boolean }>;
+    scores: Record<string, { best: number | null; unfinished: number | null; in_progress: boolean }>;
   }[];
 };
 

@@ -1,4 +1,4 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Printer } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
@@ -33,6 +33,9 @@ export default async function StudentMarksPage({ params, searchParams }: PagePro
       <p>
         8-{student.section}, roll number {student.roll_no}
       </p>
+      <Link href={`/admin/report?student=${studentId}`} className="btn mt-3">
+        <Printer aria-hidden className="size-4" /> Report for parents
+      </Link>
       {chapters.length === 0 && <p className="mt-4">No test is published yet.</p>}
       {chapters.map((c) => (
         <section key={c.number} className="card mt-5 p-5">
@@ -48,12 +51,13 @@ export default async function StudentMarksPage({ params, searchParams }: PagePro
                   {t.attempts.map((a, i) => (
                     <Link key={a.id} href={`?attempt=${a.id}#answers`} className="link mr-4">
                       Attempt {i + 1}: {a.status === "in_progress" ? "in progress" : `${a.score} / ${a.total}`}
+                      {!a.counts ? " (home practice)" : a.unfinished ? " (unfinished)" : ""}
                     </Link>
                   ))}
                 </div>
-                {t.attempts_left > 0 ? (
+                {t.class_left > 0 ? (
                   <span className="text-sm text-soft">
-                    {t.attempts_left} {t.attempts_left === 1 ? "attempt" : "attempts"} left
+                    {t.class_left} class {t.class_left === 1 ? "attempt" : "attempts"} left
                   </span>
                 ) : (
                   <ActionButton action={grantAttempt.bind(null, studentId, t.id)}>Give another attempt</ActionButton>

@@ -1,9 +1,10 @@
 "use client";
-import { ArrowLeft, ArrowRight, Clock3, CloudCheck, Flag, Maximize, MonitorX, Send, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ArrowRight, Clock3, CloudCheck, Flag, Hourglass, Maximize, MonitorX, Send, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type GuardState, MAX_LEAVES, useGuard } from "@/components/use-guard";
 import { leaveFullScreen } from "@/lib/full-screen";
+import { newPace } from "@/lib/pace";
 import type { AttemptView } from "@/lib/types";
 
 const LETTERS = "ABCD";
@@ -125,6 +126,7 @@ function Runner({ view, who }: { view: AttemptView; who: string }) {
   const loggedOut = useCallback(() => setSaveState("logged_out"), []);
   const { runner, live, state, leaves, setLeaves, lose, enter } = useGuard({
     attemptId: view.id,
+    watch: view.counts,
     finished,
     onFinished: showResult,
     onLoggedOut: loggedOut,
@@ -249,16 +251,22 @@ function Runner({ view, who }: { view: AttemptView; who: string }) {
   }, [lose, opened, runner, setLeaves, showResult, url]);
 
   const question = questions[index];
+  const [pace] = useState(newPace);
+  const [hurry, setHurry] = useState(false);
+  useEffect(() => {
+    if (state === "ok") pace.show(question.id, performance.now());
+  }, [pace, question.id, state]);
   const choose = useCallback(
     (option: string) => {
       if (finished.current) return;
+      setHurry(pace.answer(question.id, performance.now()));
       setAnswers((a) => ({ ...a, [question.id]: option }));
       pending.current = { ...pending.current, [question.id]: option };
       store(key, { ...load(key), pending: pending.current });
       setSaveState((s) => (s === "saved" ? "saving" : s));
       void flushRef.current();
     },
-    [key, question.id],
+    [key, pace, question.id],
   );
   const go = useCallback(
     (to: number) => setIndex(Math.min(questions.length - 1, Math.max(0, to))),
@@ -295,7 +303,10 @@ function Runner({ view, who }: { view: AttemptView; who: string }) {
       <header className="hero sticky top-0 z-10 shadow-card">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2">
         <div>
-          <p className="text-sm text-white/85">Chapter {view.chapter_number}</p>
+          <p className="text-sm text-white/85">
+            Chapter {view.chapter_number}
+            {!view.counts && ", home practice"}
+          </p>
           <h1 className="text-lg leading-tight font-extrabold">{view.title}</h1>
         </div>
         <p
@@ -330,6 +341,15 @@ function Runner({ view, who }: { view: AttemptView; who: string }) {
         <p role="alert" className="alert mt-3 flex items-center gap-2 font-bold">
           <TriangleAlert aria-hidden className="size-5 shrink-0" />
           Warning {leaves} of {MAX_LEAVES}: you left the test. {leaves === MAX_LEAVES - 1 ? "Next time" : "The third time"}, it is submitted.
+        </p>
+      )}
+
+      {hurry && state === "ok" && (
+        <p role="status" className="mt-3 flex items-center gap-3 rounded-xl border border-sun bg-amber-wash px-4 py-3">
+          <Hourglass aria-hidden className="size-6 shrink-0 text-amber" />
+          <span>
+            <strong>Slow down.</strong> Read the whole question and every option before you choose. You have time: {clock(remaining)} left.
+          </span>
         </p>
       )}
 

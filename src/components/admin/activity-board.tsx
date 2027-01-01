@@ -1,10 +1,10 @@
 "use client";
-import { Ban, BookOpen, Check, CircleDashed, CircleCheckBig, Flag, LifeBuoy, type LucideIcon, Moon, Radio, TrendingUp, UsersRound, X } from "lucide-react";
+import { Ban, BookOpen, Check, CircleDashed, CircleCheckBig, Flag, Hourglass, LifeBuoy, type LucideIcon, Moon, Radio, TrendingUp, UsersRound, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { type Reply, setBlocked } from "@/app/admin/actions";
-import { ReplyNote } from "@/components/admin/action-button";
+import { type Reply, secondChance, setBlocked } from "@/app/admin/actions";
+import { ActionButton, ReplyNote } from "@/components/admin/action-button";
 import { Confirm } from "@/components/admin/confirm";
 import { useLive } from "@/components/admin/use-live";
 import { type Activity, GOOD, type Level, LOW, type Partners, QUIET_DAYS, type StudentState, studentState, timeAgo } from "@/lib/activity";
@@ -15,20 +15,21 @@ const LEVELS: Record<Level, { word: string; hint: string; icon: LucideIcon; card
   low: { word: "Needs help", hint: `Average below ${LOW}%`, icon: LifeBuoy, card: "border-l-coral bg-coral-wash", chip: "bg-coral text-white" },
   middle: { word: "Average", hint: `Average ${LOW} to ${GOOD - 1}%`, icon: TrendingUp, card: "border-l-sun bg-amber-wash", chip: "bg-sun text-ink" },
   good: { word: "Doing well", hint: `Average ${GOOD}% or more`, icon: CircleCheckBig, card: "border-l-leaf bg-leaf-wash", chip: "bg-leaf text-white" },
-  learning: { word: "Learning", hint: "Opened lessons, no test yet", icon: BookOpen, card: "border-l-sky bg-[#ebeeff]", chip: "bg-sky text-white" },
+  learning: { word: "Learning", hint: "Started, no class test finished yet", icon: BookOpen, card: "border-l-sky bg-[#ebeeff]", chip: "bg-sky text-white" },
   blocked: { word: "Blocked", hint: "Cannot log in", icon: Ban, card: "border-l-ink border-dashed bg-paper opacity-75", chip: "bg-paper text-ink border border-ink" },
 };
-type Group = Level | "all" | "online" | "check" | "quiet";
+type Group = Level | "all" | "online" | "check" | "quiet" | "unfinished";
 const GROUPS: [Group, string, string, LucideIcon, string][] = [
   ["all", "Everyone", "All students", UsersRound, "bg-violet text-white"],
   ["online", "Online now", "Here in the last 2 minutes", Radio, "bg-leaf-wash text-leaf"],
   ["check", "Check for cheating", "Strong or repeated signs", Flag, "bg-ink text-white"],
   ...(["good", "middle", "low", "learning", "new"] as const).map((l): [Group, string, string, LucideIcon, string] => [l, LEVELS[l].word, LEVELS[l].hint, LEVELS[l].icon, LEVELS[l].chip]),
+  ["unfinished", "Unfinished test", "Less than half answered", Hourglass, "bg-amber-wash text-amber"],
   ["quiet", "Gone quiet", `Nothing for ${QUIET_DAYS} days`, Moon, "bg-violet-wash text-violet"],
   ["blocked", LEVELS.blocked.word, LEVELS.blocked.hint, LEVELS.blocked.icon, LEVELS.blocked.chip],
 ];
 const inGroup = (s: StudentState, g: Group) =>
-  g === "all" || (g === "online" ? s.online : g === "check" ? s.check : g === "quiet" ? s.quiet : s.level === g);
+  g === "all" || (g === "online" ? s.online : g === "check" ? s.check : g === "quiet" ? s.quiet : g === "unfinished" ? s.unfinished > 0 : s.level === g);
 
 const SORTS = {
   roll: ["Roll number", (a: StudentState, b: StudentState) => a.section.localeCompare(b.section) || a.roll_no - b.roll_no],
@@ -84,8 +85,8 @@ function StudentCard({ s, now, picked, pick }: { s: StudentState; now: number; p
           </span>
         )}
         <span>
-          {s.lessons > 0 || s.tests > 0
-            ? `${count(s.tests, "test")}, ${count(s.lessons, "lesson")} opened`
+          {s.lessons > 0 || s.tests > 0 || s.practice > 0 || s.unfinished > 0
+            ? [count(s.tests, "test"), s.practice > 0 && count(s.practice, "practice test"), `${count(s.lessons, "lesson")} opened`].filter(Boolean).join(", ")
             : s.seen_at
               ? `Logged in ${timeAgo(s.seen_at, now)}, but opened nothing`
               : s.wrong_pin
@@ -95,6 +96,20 @@ function StudentCard({ s, now, picked, pick }: { s: StudentState; now: number; p
                   : "No activity"}
         </span>
       </p>
+      {s.unfinished > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+          <span className="chip bg-amber-wash text-amber ring-1 ring-amber/40">
+            <Hourglass aria-hidden className="size-3.5" /> {count(s.unfinished, "unfinished test")}
+          </span>
+          {s.needs_chance > 0 ? (
+            <ActionButton className="btn-small bg-paper" action={secondChance.bind(null, s.id)}>
+              Give a second chance
+            </ActionButton>
+          ) : (
+            <span>Can start again</span>
+          )}
+        </div>
+      )}
       {s.reasons.length > 0 && (
         <div className="mt-2 text-sm">
           {s.check && (
@@ -190,7 +205,7 @@ export function ActivityBoard({ initial, partners }: { initial: Activity; partne
         </div>
       </div>
 
-      <div role="group" aria-label="Show" className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+      <div role="group" aria-label="Show" className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6">
         {GROUPS.map(([key, word, hint, Icon, look]) => (
           <button
             key={key}

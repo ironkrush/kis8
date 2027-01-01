@@ -8,6 +8,7 @@ import { z } from "zod";
 import { authClient, requireAdmin } from "@/lib/admin";
 import { checkStudents, type StudentRow } from "@/lib/csv";
 import { env } from "@/lib/env";
+import { fromBox } from "@/lib/homework";
 import { generatePin } from "@/lib/pin";
 import { questionFileSchema, toQuestionRow } from "@/lib/question-file";
 import { seal, unseal } from "@/lib/seal";
@@ -199,6 +200,15 @@ export async function grantAttempt(studentId: string, testId: string): Promise<R
   return done("One more attempt given.");
 }
 
+/** One more attempt for every test the student did not get to finish. */
+export async function secondChance(studentId: string): Promise<Reply> {
+  await requireAdmin();
+  const given = await rpc<{ title: string; open: boolean }[]>("second_chance", { p_student: id.parse(studentId) });
+  if (given.length === 0) return { error: "Nothing to give: this student can already start again." };
+  const closed = given.filter((t) => !t.open).map((t) => t.title);
+  return done(`One more attempt for ${given.map((t) => t.title).join("; ")}.` + (closed.length ? ` Open it as a class test when you want it done: ${closed.join("; ")}.` : ""));
+}
+
 const ALLOW: Record<string, string> = {
   answers_shown: "This section can already see the answers, so the test cannot go on.",
   other_test: "This student is taking another test now.",
@@ -273,10 +283,13 @@ export async function deleteTest(testId: string): Promise<Reply> {
   redirect("/admin/tests");
 }
 
-const accessSchema = z.object({
-  is_open: z.boolean(),
-  attempts_allowed: z.number().int().min(1).max(20),
-});
+const accessSchema = z.union([
+  z.strictObject({ is_open: z.boolean() }),
+  z.strictObject({ attempts_allowed: z.number().int().min(1).max(20) }),
+]);
+/** A class test without a closing time. Opening a test again hides its answers. */
+const OPEN = { is_open: true, answers_released: false, mode: "class", closes_at: null };
+const LOCKED = { is_open: false, closes_at: null };
 
 export async function saveAccess(
   testId: string,
@@ -284,20 +297,41 @@ export async function saveAccess(
   values: z.infer<typeof accessSchema>,
 ): Promise<Reply> {
   await requireAdmin();
-  const row = { test_id: id.parse(testId), section: section.parse(sectionName), ...accessSchema.parse(values) };
-  // Opening a test again hides its answers.
-  const hide = row.is_open ? { answers_released: false } : {};
-  must(await serviceClient().from("test_access").upsert({ ...row, ...hide }).select("section"));
-  return done(`8-${row.section} saved.`);
+  const change = accessSchema.parse(values);
+  const row = { test_id: id.parse(testId), section: section.parse(sectionName) };
+  const update = "is_open" in change ? (change.is_open ? OPEN : LOCKED) : change;
+  const rows = must(await serviceClient().from("test_access").update(update).match(row).select("section"));
+  return rows.length ? done(`8-${row.section} saved.`) : { error: FAILED };
+}
+
+const openSchema = z.object({
+  sections: z.array(section).min(1),
+  mode: z.enum(["class", "practice"]),
+  minutes: z.number().int().min(5).max(600).nullable(),
+});
+
+/** Opens a test as a class test, for some minutes or until it is locked, or as home practice. */
+export async function openTest(testId: string, values: z.infer<typeof openSchema>): Promise<Reply> {
+  await requireAdmin();
+  const input = openSchema.safeParse(values);
+  if (!input.success) return { error: "Choose at least one section." };
+  const { sections, mode, minutes } = input.data;
+  const closes_at = mode === "class" && minutes ? new Date(Date.now() + minutes * 60_000).toISOString() : null;
+  // In home practice the answers may stay visible. In a class test they never are.
+  const change = mode === "class" ? { ...OPEN, closes_at } : { is_open: true, mode, closes_at };
+  const rows = must(await serviceClient().from("test_access").update(change).eq("test_id", id.parse(testId)).in("section", sections).select("section"));
+  if (rows.length === 0) return { error: FAILED };
+  return done(`Open for ${sections.map((s) => `8-${s}`).join(", ")} ${mode === "class" ? "as a class test" : "as home practice"}.`);
 }
 
 /** One button for all sections. A student who is already taking the test can finish it. */
 export async function openForAll(testId: string, open: boolean): Promise<Reply> {
   await requireAdmin();
   const is_open = z.boolean().parse(open);
-  // Opening a test again hides its answers.
-  const change = is_open ? { is_open, answers_released: false } : { is_open };
-  const rows = must(await serviceClient().from("test_access").update(change).eq("test_id", id.parse(testId)).select("section"));
+  await rpc("finalise_expired"); // locks what has run out of time, so that it opens again below
+  const query = serviceClient().from("test_access").update(is_open ? OPEN : LOCKED).eq("test_id", id.parse(testId));
+  // A section that is open already keeps its closing time, or stays home practice.
+  const rows = must(await (is_open ? query.eq("is_open", false) : query).select("section"));
   if (rows.length === 0) return { error: FAILED };
   return done(is_open ? "Open for all sections." : "Locked for all sections.");
 }
@@ -328,4 +362,34 @@ export async function showLesson(lessonId: string, to: string, visible: boolean)
   const row = { lesson_id: id.parse(lessonId), section: section.parse(to), visible: z.boolean().parse(visible) };
   const { error } = await serviceClient().from("lesson_access").upsert(row);
   return error ? { error: FAILED } : done(visible ? `8-${row.section} can see it now.` : `Hidden from 8-${row.section}.`);
+}
+
+// ------------------------------------------------------------ homework
+
+const homeworkSchema = z.object({
+  what: z.string().regex(/^(lesson|test):[0-9a-f-]{36}$/),
+  sections: z.array(section).min(1),
+  due: z.string().regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d$/),
+});
+
+export async function setHomework(_: Reply, form: FormData): Promise<Reply> {
+  await requireAdmin();
+  const input = homeworkSchema.safeParse({ what: form.get("what"), sections: form.getAll("section"), due: form.get("due") });
+  if (!input.success) return { error: "Choose a lesson or test, at least one section, and the day and time." };
+  const due = fromBox(input.data.due);
+  if (!(due.getTime() > Date.now())) return { error: "The day and time must be later than now." };
+  const [kind, what] = input.data.what.split(":");
+  const opened = await rpc<number>("set_homework", {
+    p_sections: input.data.sections,
+    p_lesson: kind === "lesson" ? id.parse(what) : null,
+    p_test: kind === "test" ? id.parse(what) : null,
+    p_due: due.toISOString(),
+  });
+  return done("Homework set." + (opened ? " The test was locked, so it is open as home practice now." : ""));
+}
+
+export async function deleteHomework(homeworkId: string): Promise<Reply> {
+  await requireAdmin();
+  must(await serviceClient().from("homework").delete().eq("id", id.parse(homeworkId)).select("id"));
+  return done("Removed.");
 }

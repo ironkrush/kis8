@@ -5,7 +5,7 @@ import { newDatabase } from "./new-database";
 
 const tables = ["admins", "students", "chapters", "tests", "questions", "test_access", "attempt_grants", "attempts", "answers", "student_pins", "attempt_leaves", "lessons", "lesson_access", "lesson_progress"];
 // The teacher's login, and visits: not even a signed-in admin can read these from the browser.
-const serverOnly = ["teacher_app", "teacher_tries", "student_seen"];
+const serverOnly = ["teacher_app", "teacher_tries", "student_seen", "homework", "fixed_mistakes"];
 const adminId = "00000000-0000-0000-0000-00000000000a";
 const strangerId = "00000000-0000-0000-0000-00000000000b";
 const hash = "$2b$10$notarealhashjustfortests";

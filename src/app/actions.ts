@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { clearStudentSession, requireStudent, setStudentSession } from "@/lib/student";
 import { rpc } from "@/lib/supabase/service";
+import type { PractiseReply } from "@/lib/types";
 
 export type FormState = { error?: string };
 
@@ -66,4 +67,12 @@ export async function startTest(testId: string, _: FormState): Promise<FormState
   // A fresh 60 minutes, so nobody is logged out in the middle of a test.
   await setStudentSession(student.id, student.session_version);
   redirect(`/attempt/${result.attempt_id}`);
+}
+
+/** One answer while practising mistakes. The correct answer leaves the server only after this. */
+export async function practise(questionId: string, optionId: string): Promise<PractiseReply> {
+  const student = await requireStudent();
+  const input = z.object({ q: z.uuid(), o: z.string().max(5) }).safeParse({ q: questionId, o: optionId });
+  if (!input.success) return { result: "invalid" };
+  return rpc<PractiseReply>("practise_mistake", { p_student: student.id, p_question: input.data.q, p_option: input.data.o });
 }

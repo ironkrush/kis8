@@ -1,4 +1,4 @@
-import { ArrowLeft, CircleCheckBig } from "lucide-react";
+import { ArrowLeft, CircleCheckBig, Dumbbell } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -8,7 +8,7 @@ import { Wave } from "@/components/brand";
 import { WaitForTeacher } from "@/components/wait-for-teacher";
 import { requireStudent } from "@/lib/student";
 import { rpc } from "@/lib/supabase/service";
-import type { AttemptResult } from "@/lib/types";
+import type { AttemptResult, Mistakes } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Your result" };
 
@@ -23,6 +23,7 @@ export default async function ResultPage({ params }: PageProps<"/attempt/[id]/re
   const r = await rpc<AttemptResult | null>("attempt_result", { p_attempt: id, p_student: student.id });
   if (!r) notFound();
   if (r.status === "in_progress") redirect(`/attempt/${id}`);
+  const toFix = r.questions ? (await rpc<Mistakes>("mistakes_to_practise", { p_student: student.id, p_limit: 0 })).left : 0;
   const pct = r.total ? Math.round((100 * (r.score ?? 0)) / r.total) : 0;
 
   return (
@@ -57,12 +58,12 @@ export default async function ResultPage({ params }: PageProps<"/attempt/[id]/re
               </span>
             </div>
           </div>
-          <p className="mt-4 text-xl font-extrabold">{message(pct)}</p>
+          <p className="mt-4 text-xl font-extrabold">{r.unfinished ? "This test was not finished" : message(pct)}</p>
           {r.status === "auto_submitted" && !r.end_reason && (
             <p className="mt-1">Time was up, so the test was submitted for you.</p>
           )}
           <p className="mt-1 inline-flex items-center gap-2 text-white/85">
-            <CircleCheckBig aria-hidden className="size-4" /> Your marks are saved.
+            <CircleCheckBig aria-hidden className="size-4" /> {r.counts ? "Your marks are saved." : "Home practice. This is not for marks."}
           </p>
         </div>
         <Wave />
@@ -71,6 +72,16 @@ export default async function ResultPage({ params }: PageProps<"/attempt/[id]/re
         <Link href="/home" className="btn">
           <ArrowLeft aria-hidden className="size-4" /> Back to chapters
         </Link>
+        {toFix > 0 && (
+          <Link href="/practice" className="btn btn-main ml-3">
+            <Dumbbell aria-hidden className="size-4" /> Practise your mistakes ({toFix})
+          </Link>
+        )}
+        {r.unfinished && r.counts && (
+          <p className="card mt-6 p-5">
+            You answered {r.answered} of {r.total} questions, so this test is not in your average. Ask your teacher for a second chance.
+          </p>
+        )}
         {r.end_reason === "left_test" && (
           <div className="alert mt-6">
             <p className="font-bold">You left the test 3 times, so it was submitted.</p>

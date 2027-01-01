@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft, CloudOff, Lock, Maximize } from "lucide-react";
+import { ArrowLeft, ArrowRight, CloudOff, Lock, Maximize } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
@@ -114,6 +114,11 @@ export function LessonFrame({ id, title, back, src, track }: { id: string; title
           <span role="status" className="chip bg-amber-wash text-amber">
             <CloudOff aria-hidden className="size-4" /> Not saved, retrying
           </span>
+        )}
+        {pct !== null && pct >= 100 && (
+          <Link href="/home" className="btn-small shrink-0">
+            What next? <ArrowRight aria-hidden className="size-4" />
+          </Link>
         )}
         {pct !== null && <span className="chip bg-violet-wash text-violet">{pct}% opened</span>}
         <button type="button" className="btn-small" aria-label="Full screen" onClick={() => void frame.current?.requestFullscreen?.().catch(() => {})}>

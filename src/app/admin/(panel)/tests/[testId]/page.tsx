@@ -5,17 +5,18 @@ import { z } from "zod";
 import { AccessRow, OpenForAll, QuestionPreview, StatusControls } from "@/components/admin/test-controls";
 import { Level, Status } from "@/components/brand";
 import { requireAdmin } from "@/lib/admin";
-import { must, serviceClient } from "@/lib/supabase/service";
+import { must, rpc, serviceClient } from "@/lib/supabase/service";
 
 export default async function TestPage({ params }: PageProps<"/admin/tests/[testId]">) {
   await requireAdmin();
   const { testId } = await params;
   if (!z.uuid().safeParse(testId).success) notFound();
+  await rpc("finalise_expired"); // also locks the tests whose time is over
   const db = serviceClient();
   const [test, questions, access, attempts] = await Promise.all([
     db.from("tests").select("id, title, level, duration_minutes, status, chapters (number, title)").eq("id", testId).maybeSingle(),
     db.from("questions").select("id, position, prompt, code, options, correct_option_id, explanation").eq("test_id", testId).order("position"),
-    db.from("test_access").select("section, is_open, attempts_allowed, answers_released").eq("test_id", testId).order("section"),
+    db.from("test_access").select("section, is_open, attempts_allowed, answers_released, mode, closes_at").eq("test_id", testId).order("section"),
     db.from("attempts").select("id", { count: "exact", head: true }).eq("test_id", testId),
   ]);
   const t = must(test);

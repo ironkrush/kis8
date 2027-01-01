@@ -13,6 +13,11 @@ export type ActivityRow = {
   lessons_done: number;
   tests: number;
   average: number | null;
+  /** Home practice tests done. Never part of the average. */
+  practice: number;
+  /** Tests with only an unfinished attempt, and how many of them the student cannot start again. */
+  unfinished: number;
+  needs_chance: number;
   now_in: string | null;
   stopped: number;
   left_twice: number;
@@ -45,7 +50,7 @@ export function studentState(s: ActivityRow, now: number, partners: Partners): S
     ? "blocked"
     : s.average !== null
       ? s.average >= GOOD ? "good" : s.average >= LOW ? "middle" : "low"
-      : s.lessons || s.now_in ? "learning" : "new";
+      : s.lessons || s.now_in || s.practice || s.unfinished ? "learning" : "new";
   const same = partners[s.id] ?? [];
   // One very fast test or one match with a neighbour can be chance, so each counts half. In simulated
   // honest classes, matching the same neighbour twice still happened about once a term; three times hardly ever.

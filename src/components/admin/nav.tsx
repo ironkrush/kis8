@@ -1,5 +1,5 @@
 "use client";
-import { Activity, BookOpen, ChartNoAxesColumn, ClipboardList, FileText, KeyRound, LayoutDashboard, ShieldCheck, UsersRound } from "lucide-react";
+import { Activity, BookOpen, ChartNoAxesColumn, ClipboardList, FileText, KeyRound, LayoutDashboard, NotebookPen, ShieldCheck, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -11,6 +11,7 @@ const LINKS = [
   ["/admin/fair-play", "Fair play", ShieldCheck],
   ["/admin/lessons", "Lessons", BookOpen],
   ["/admin/tests", "Tests", FileText],
+  ["/admin/homework", "Homework", NotebookPen],
   ["/admin/students", "Students", UsersRound],
   ["/admin/account", "Login", KeyRound],
 ] as const;
